@@ -11,10 +11,11 @@
 <p>היכנס כמפתח (קישור "כניסת מפתח" במסך הכניסה), הדבק כאן את הייצוא מהדשבורד הישן (<code>#export</code>) ולחץ ייבוא.</p>
 <textarea id="t" placeholder="הדבק כאן JSON"></textarea>
 <label><input type="checkbox" id="skip" checked> אל תדרוס מסמכים שכבר קיימים במסד החדש</label><br>
-<button id="go">ייבוא</button>
+<button id="go">ייבוא</button> <button id="out" style="background:#fff;border:1px solid #999">החלף משתמש / התנתק</button>
 <div id="log">ממתין לכניסה…</div>
 <script>
 const log=m=>{document.getElementById('log').textContent+=(m+'\n')};
+document.getElementById('out').onclick=()=>firebase.auth().signOut();
 window.__dbReady.then(db=>{
   const L=document.getElementById('log');L.textContent='';
   if(window.BAGIRA_USER!==window.BAGIRA_ADMIN_EMAIL){log('מחובר כ-'+window.BAGIRA_USER+' – לייבוא נדרשת כניסת מפתח ('+window.BAGIRA_ADMIN_EMAIL+').')}
