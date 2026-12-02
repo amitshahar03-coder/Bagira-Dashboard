@@ -9,4 +9,4 @@ window.FIREBASE_CONFIG = {
 // חשבון הצוות המשותף: כל מי שמזין את קוד הגישה נכנס דרכו.
 window.BAGIRA_TEAM_EMAIL = "team@bagira.app";
 // חשבון המפתח (שינוי עיצוב/הגדרות תצוגה). חייב להיות זהה למה שכתוב ב-firestore.rules.
-window.BAGIRA_ADMIN_EMAIL = "PASTE_YOUR_EMAIL";
+window.BAGIRA_ADMIN_EMAIL = "amitshahar03@gmail.com";
