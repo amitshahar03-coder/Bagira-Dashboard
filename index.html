@@ -397,6 +397,31 @@ a.dcard:hover{border-color:var(--accent)}
 .ktag{font-size:11px;color:var(--muted);letter-spacing:.2px}.kpi.main .ktag{color:var(--accent-ink);opacity:.8}
 .kaddrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.drill{margin-top:4px;padding:12px;border:1px solid var(--accent);border-radius:8px;background:var(--surface)}
 .acol{all:unset;cursor:pointer;font:inherit;font-weight:700;display:inline-flex;gap:6px;align-items:center}.acol:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}.car{font-size:11px;color:var(--muted)}.acat.col{margin-top:2px}
+
+/* ---- חיפוש ופרטי פריט ---- */
+[data-it],.dupbtn,.offnote,.hit{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[data-it]{cursor:pointer;-webkit-tap-highlight-color:rgba(31,111,214,.35)}
+.secfind{display:flex;flex-direction:column;gap:6px}
+.snrow{display:flex;direction:ltr;align-items:stretch;width:100%;max-width:420px}
+.snp{display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-right:0;border-radius:6px 0 0 6px;background:var(--track);font-weight:700;font-size:16px}
+.secfind input{flex:1;min-width:0;direction:ltr;text-align:left;border-radius:0 6px 6px 0!important;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.fres{display:flex;flex-direction:column;gap:6px;max-height:45vh;overflow:auto;max-width:420px}
+.fres:empty{display:none}
+.hit{font:inherit;text-align:right;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer;flex:none}
+.hit.dup{border-color:var(--crit);border-width:2px}
+.hit small{color:var(--muted)}
+.hit .dt{color:var(--t-lost);font-weight:700}
+.dupbtn{font:inherit;font-weight:700;color:inherit;background:none;border:1px solid currentColor;border-radius:6px;padding:2px 8px;cursor:pointer}
+.found{outline:4px solid #ff2d95!important;outline-offset:2px;animation:blink .7s ease-in-out 5}
+@keyframes blink{50%{outline-color:transparent}}
+@media (prefers-reduced-motion:reduce){.found{animation:none}}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:75;display:flex;align-items:center;justify-content:center;padding:12px}
+#sheet[hidden]{display:none}
+.shc{background:var(--surface);color:var(--ink);border-radius:12px;padding:16px;width:100%;max-width:440px;max-height:85vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.shc h3{font-size:17px}
+.shc dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
+.shc dt{color:var(--muted)}.shc dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+@media (max-width:640px){#sheet{align-items:flex-end;padding:0}.shc{border-radius:14px 14px 0 0;padding-bottom:max(16px,env(safe-area-inset-bottom,0px))}}
 </style>
 </head>
 
@@ -777,7 +802,7 @@ function rifleSection(m,k,name,charging){
       const s=m.st[k][p]||'עמדה ריקה';if(s==='תקין')okb++;
       const isOff=s==='מזוודה לא בשימוש';if(isOff)offb++;
       const sn=m.sn[k]&&m.sn[k][p];
-      sq+=`<div class="sq${isOff?' off':''}${s==='עמדה ריקה'?' noloss':''}" style="${cv(info(s).c)}" ${MEDIT?` data-mc="${m.id}|${k}|${p}"`:''} data-tip="${esc(name)} · עמדה ${p} · ${isOff?'רכיב תקין, אך המזוודה לא בשימוש':esc(info(s).label)}${tsTip(m.ts[k][p],s)}${sn?' · '+esc(sn):''}">${p}</div>`;
+      sq+=`<div data-it="${m.id}|${k}|${p}" role="button" tabindex="0" class="sq${isOff?' off':''}${s==='עמדה ריקה'?' noloss':''}" style="${cv(info(s).c)}" ${MEDIT?` data-mc="${m.id}|${k}|${p}"`:''} data-tip="${esc(name)} · עמדה ${p} · ${isOff?'רכיב תקין, אך המזוודה לא בשימוש':esc(info(s).label)}${tsTip(m.ts[k][p],s)}${sn?' · '+esc(sn):''}">${p}</div>`;
     }
     const su=suitFor(m,k,b+1);const down=su&&su.off;
     return `<div class="case ${down?'bad':''}"><div class="h"><div class="tl"><b>מזוודה ${b+1} (${a}–${z2})</b>${suitStatus(su)}${suitWhy(su)}${suitEditBtn(m,k,b+1)}</div><div class="meta"><span class="chip soft">תקינים <span class="ltr">${okb}/${z2-a+1}</span></span>${suitTag(su,charging)}</div>${down?`<div class="offnote">המזוודה לא בשימוש. ${offb} רכיבים תקינים בתוכה לא זמינים ונספרים כחסרים.</div>`:''}</div><div class="sqs">${sq}</div></div>`;
@@ -790,7 +815,7 @@ function kitSection(m,wk,label,A,Mg,ready,suType){
   const kits=m.kits.slice().sort((a,b)=>a.pos-b.pos).map(k=>{
     const a=k[wk+'A'],mm=k[wk+'M'];const full=a==='תקין'&&mm==='תקין';
     const sn=(m.sn.kits&&m.sn.kits[k.pos])||[];const off=wk==='mg'?0:2;
-    const part=(nm,s,n,pa)=>{const t=m.kts[wk+':'+k.pos+':'+pa];return `<div class="part-row${MEDIT?' ed':''}"${MEDIT?` data-mc="${m.id}|${wk}|${k.pos}|${pa}"`:''}><span class="pn">${nm}</span>${chip(s,FAULTY.has(s)&&t?' · '+since(t):'')}<span class="sn">${esc(n||'')}</span></div>`};
+    const part=(nm,s,n,pa)=>{const t=m.kts[wk+':'+k.pos+':'+pa];return `<div data-it="${m.id}|${wk}|${k.pos}|${pa}" role="button" tabindex="0" class="part-row${MEDIT?' ed':''}"${MEDIT?` data-mc="${m.id}|${wk}|${k.pos}|${pa}"`:''}><span class="pn">${nm}</span>${chip(s,FAULTY.has(s)&&t?' · '+since(t):'')}<span class="sn">${esc(n||'')}</span></div>`};
     const tag=one?`<span class="chip ${full?'green':'red'}">${full?'תקינה':'לא זמינה'}</span>`:'';
     return `<div class="kit ${full?'full':one?'part':'warnk'}"><div class="k"><span>${one?'יחידה':'ערכה'} ${k.pos}</span>${tag}</div>${part('סאט לייזר',a,sn[off],'A')}${part('מחסנית',mm,sn[off+1],'M')}</div>`;
   }).join('');
@@ -1436,6 +1461,86 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closePop()});
 
 
 
+/* ---------- חיפוש פריט, פרטים בלחיצה, מספרים כפולים ---------- */
+const CATN={head:'חיישן ראש',sat:'סאט',mag:'מחסנית',mg:'מאג',ng:'נגב 7'};
+let HL=null;
+function allItems(){
+  const L=[];
+  DATA.forEach(m=>{
+    ['head','sat','mag'].forEach(k=>{
+      const ps=new Set([...Object.keys(m.st[k]||{}),...Object.keys((m.sn&&m.sn[k])||{})]);
+      ps.forEach(p=>L.push({key:`${m.id}|${k}|${p}`,m,k,p:+p,sn:(m.sn&&m.sn[k]&&m.sn[k][p])||'',s:m.st[k][p]||'עמדה ריקה',t:m.ts[k]&&m.ts[k][p],
+        name:`${CATN[k]} · עמדה ${p}`,box:`מזוודה ${Math.ceil(p/BLOCK)}`}));
+    });
+    m.kits.forEach(kt=>['mg','ng'].forEach(w=>['A','M'].forEach(pa=>{
+      const a=(m.sn.kits&&m.sn.kits[kt.pos])||[];
+      L.push({key:`${m.id}|${w}|${kt.pos}|${pa}`,m,k:w,p:+kt.pos,sn:a[(w==='mg'?0:2)+(pa==='M'?1:0)]||'',s:kt[w+pa],t:m.kts[w+':'+kt.pos+':'+pa],
+        name:`${CATN[w]} · ${w==='ng'?'יחידה':'ערכה'} ${kt.pos} · ${pa==='A'?'סאט לייזר':'מחסנית'}`,box:`מזוודת ${CATN[w]}`});
+    })));
+  });
+  return L;
+}
+const where=x=>`ניידת ${x.m.id} · ${x.name}`;
+const sameSn=(L,sn)=>sn?L.filter(x=>x.sn.toUpperCase()===sn.toUpperCase()):[];
+function hitHtml(x,n){return `<button type="button" class="hit${n>1?' dup':''}" data-go="${x.key}"><b>${esc(where(x))}</b><small><span class="ltr">${esc(x.sn||'אין מספר סידורי')}</span> · ${esc(info(x.s).label)} · ${esc(x.box)}</small>${n>1?`<span class="dt">מספר כפול: מופיע ${n} פעמים</span>`:''}</button>`}
+const FQ={};
+function runFind(box){
+  const [id,k]=box.dataset.f.split('|'),q=box.querySelector('input').value.trim().toUpperCase().replace(/^SN(00)?/,''),res=box.querySelector('.fres');
+  const mine=allItems().filter(x=>x.m.id===id&&x.k===k&&x.sn),cnt={};
+  mine.forEach(x=>{const u=x.sn.toUpperCase();cnt[u]=(cnt[u]||0)+1});
+  const hits=mine.filter(x=>x.sn.toUpperCase().replace(/^SN00/,'').includes(q)).sort((a,b)=>a.p-b.p||a.key.localeCompare(b.key));
+  res.innerHTML=hits.length?`<small class="lbl">${hits.length} מספרים</small>`+hits.map(x=>{const n=cnt[x.sn.toUpperCase()];return `<button type="button" class="hit${n>1?' dup':''}" data-go="${x.key}"><b><span class="ltr">${esc(x.sn)}</span></b><small>${esc(x.name)} · ${esc(info(x.s).label)}</small>${n>1?`<span class="dt">מספר כפול: מופיע ${n} פעמים</span>`:''}</button>`}).join(''):`<small class="lbl">${mine.length?'לא נמצא מספר כזה בקטגוריה הזו.':'אין מספרים סידוריים רשומים בקטגוריה הזו.'}</small>`;
+}
+const closeFinds=()=>document.querySelectorAll('.fres').forEach(r=>r.innerHTML='');
+function addFinds(){
+  document.querySelectorAll('#main section.sec').forEach(sec=>{
+    const first=sec.querySelector('[data-it]'),head=sec.querySelector('.sh');
+    if(!first||!head||sec.querySelector('.secfind'))return;
+    const key=first.dataset.it.split('|').slice(0,2).join('|'),title=head.querySelector('h2').textContent;
+    const box=document.createElement('div');box.className='secfind';box.dataset.f=key;
+    box.innerHTML=`<label class="snrow"><span class="snp">SN00</span><input type="search" inputmode="numeric" autocomplete="off" placeholder="5 ספרות" aria-label="חיפוש SN ב${esc(title)}, ספרות אחרי SN00"></label><div class="fres" aria-live="polite"></div>`;
+    head.after(box);
+    const inp=box.querySelector('input');inp.value=FQ[key]||'';
+    inp.addEventListener('input',()=>{const v=inp.value.toUpperCase().replace(/\s/g,'').replace(/^SN(00)?/,'');if(v!==inp.value)inp.value=v;FQ[key]=v;runFind(box)});
+    inp.addEventListener('focus',()=>{closeFinds();runFind(box)});
+  });
+}
+const sheet=document.createElement('div');sheet.id='sheet';sheet.hidden=true;sheet.dir='rtl';document.body.appendChild(sheet);
+function showSheet(title,body){sheet.innerHTML=`<div class="shc" role="dialog" aria-modal="true"><h3>${title}</h3>${body}<button type="button" class="btn" data-close>סגירה</button></div>`;sheet.hidden=false;tip.style.opacity=0}
+function showItem(key){
+  const L=allItems(),x=L.find(i=>i.key===key);if(!x)return;
+  const d=sameSn(L,x.sn),others=d.filter(i=>i.key!==key);
+  const rows=[['ניידת',x.m.id],['פריט',x.name],['מספר סידורי',x.sn?`<span class="ltr">${esc(x.sn)}</span>`:'לא רשום'],['סטטוס',esc(info(x.s).label)],['מזוודה',x.box]];
+  if(FAULTY.has(x.s)&&x.t)rows.push(['עודכן לפני',since(x.t)]);
+  showSheet(esc(where(x)),`<dl>${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${others.length?`<p class="offnote" style="margin:0">המספר הזה כפול. הוא רשום גם כאן (לחיצה תסמן):</p>${others.map(i=>hitHtml(i,d.length)).join('')}`:''}`);
+}
+function showDup(sn){const d=sameSn(allItems(),sn);showSheet(`<span class="ltr">${esc(sn)}</span> · מופיע ${d.length} פעמים`,d.map(x=>hitHtml(x,d.length)).join(''))}
+function markFound(scroll){
+  if(!HL)return;const el=document.querySelector(`#main [data-it="${HL}"]`);if(!el)return;
+  if(!el.classList.contains('found'))el.classList.add('found');
+  if(scroll)el.scrollIntoView({block:'center'});
+}
+function goItem(key){
+  HL=key;sheet.hidden=true;closeFinds();if(document.activeElement)document.activeElement.blur();
+  const id=key.split('|')[0],h=location.hash;
+  if(h!=='#m'+id&&h!=='#v'+id)location.hash='v'+id;
+  setTimeout(()=>{document.querySelectorAll('.found').forEach(e=>e.classList.remove('found'));markFound(true)},80);
+}
+new MutationObserver(()=>{addFinds();markFound(false)}).observe($('#main'),{childList:true});
+addFinds();
+document.addEventListener('click',e=>{
+  const t=e.target.closest?e.target:null;if(!t)return;
+  if(!t.closest('.secfind'))closeFinds();
+  if(t===sheet||t.closest('[data-close]')){sheet.hidden=true;return}
+  const g=t.closest('[data-go]');if(g){goItem(g.dataset.go);return}
+  const d=t.closest('[data-dup]');if(d){showDup(d.dataset.dup);return}
+  const it=t.closest('[data-it]');if(it&&!(MEDIT&&it.dataset.mc))showItem(it.dataset.it);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')sheet.hidden=true;
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[data-it]')){e.preventDefault();e.target.click()}
+});
+
 /* ---------- טעינת קבצי אקסל ---------- */
 const msg=$('#msg');
 function parseEquip(wb,frows){
@@ -1565,7 +1670,7 @@ function bankPanel(m){
   const std=isEm(m)?m.cap:BANK_STD;
   const row=(n,have,s)=>`<span class="chip ${have===s?'green':'red'}">${n} <span class="ltr">${have}/${s}</span></span>`;
   const chips=COMP.map(([k,n,pl])=>row(pl,Object.keys(m.raw[k]).length,std)).join('')+(m.mgCap?row('ערכות מאג',m.mgCap,BANK_KIT)+row('יחידות נגב 7',m.mgCap,BANK_KIT):'');
-  const dup=m.dups.length?`<p class="offnote">זוהה מספר סידורי כפול: ${m.dups.map(d=>`<span class="ltr">${esc(d.sn)}</span> ${d.self?'מופיע ביותר מעמדה אחת בניידת הזו':'רשום גם בניידת '+d.other.join(', ')}`).join(' · ')}.</p>`:'';
+  const dup=m.dups.length?`<p class="offnote">זוהה מספר סידורי כפול: ${m.dups.map(d=>`<button type="button" class="dupbtn ltr" data-dup="${esc(d.sn)}">${esc(d.sn)}</button> ${d.self?'מופיע ביותר מעמדה אחת בניידת הזו':'רשום גם בניידת '+d.other.join(', ')}`).join(' · ')}.</p>`:'';
   const sw=(m.swaps||[]).slice(0,5).map(x=>`<li>${x.part?(x.k==='mg'?'מאג':'נגב 7')+' ערכה '+x.p+' '+(x.part==='A'?'סאט לייזר':'מחסנית'):({head:'חיישן ראש',sat:'סאט',mag:'מחסנית'})[x.k]+' '+x.p}: <span class="ltr">${esc(x.o||'לא רשום')}</span> ← <span class="ltr">${esc(x.n)}</span> · ${new Date(x.t).toLocaleDateString('he-IL')}</li>`).join('');
   return `<div class="panel"><h3>בנק הציוד של ניידת ${m.id}</h3><div class="meta" style="display:flex;flex-wrap:wrap;gap:6px">${chips}</div>
    <p class="hint" style="margin:0">לכל ניידת בנק קבוע: ${BANK_STD} סאט לייזר, ${BANK_STD} חיישני ראש, ${BANK_STD} מחסניות, ו־${BANK_KIT} ערכות מאג ונגב 7. עריכה משנה רק סטטוס של עמדה קיימת בניידת. אי אפשר להוסיף, להסיר או להעביר רכיב בין ניידות.${isEm(m)?' ניידת חירום: התקן שלה לפי הקובץ.':''}</p>${dup}${sw?`<h4 style="margin:8px 0 2px">החלפות רכיבים אחרונות</h4><ul style="margin:0;padding-inline-start:18px">${sw}</ul>`:''}</div>`;
