@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return request.auth != null && request.auth.token.email == 'PASTE_YOUR_EMAIL'; }
+
+    // כל הנתונים: קריאה לכל מי שנכנס. כתיבה לכל מי שנכנס, חוץ מהגדרות תצוגה.
+    // cfg = הגדרות תצוגה (סקירה, KPI) - מפתח בלבד. cfg/steps פתוח לצוות (שלבי עבודה).
+    match /{col}/{docId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && (col != 'cfg' || isAdmin() || docId == 'steps');
+    }
+  }
+}

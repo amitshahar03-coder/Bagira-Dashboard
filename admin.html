@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BAGIRA – ייבוא נתונים (מפתח)</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script><script src="firebase-init.js"></script>
+<style>body{font-family:Heebo,system-ui,sans-serif;max-width:760px;margin:20px auto;padding:0 14px}textarea{width:100%;height:240px;direction:ltr;font-size:12px}button{padding:10px 18px;font-size:16px;margin:8px 0}#log{white-space:pre-wrap;background:#f5f7f8;padding:10px;border-radius:8px;min-height:60px}</style></head>
+<body>
+<h2>ייבוא נתונים למסד החדש</h2>
+<p>היכנס כמפתח (קישור "כניסת מפתח" במסך הכניסה), הדבק כאן את הייצוא מהדשבורד הישן (<code>#export</code>) ולחץ ייבוא.</p>
+<textarea id="t" placeholder="הדבק כאן JSON"></textarea>
+<label><input type="checkbox" id="skip" checked> אל תדרוס מסמכים שכבר קיימים במסד החדש</label><br>
+<button id="go">ייבוא</button>
+<div id="log">ממתין לכניסה…</div>
+<script>
+const log=m=>{document.getElementById('log').textContent+=(m+'\n')};
+window.__dbReady.then(db=>{
+  const L=document.getElementById('log');L.textContent='';
+  if(window.BAGIRA_USER!==window.BAGIRA_ADMIN_EMAIL){log('מחובר כ-'+window.BAGIRA_USER+' – לייבוא נדרשת כניסת מפתח ('+window.BAGIRA_ADMIN_EMAIL+').')}
+  else log('מחובר כמפתח. אפשר לייבא.');
+  document.getElementById('go').onclick=async()=>{
+    let j;try{j=JSON.parse(document.getElementById('t').value);j=j.data||j}catch(e){log('JSON לא תקין: '+e.message);return}
+    const skip=document.getElementById('skip').checked;let n=0,k=0,bad=0;
+    for(const col of Object.keys(j)){for(const id of Object.keys(j[col])){
+      try{const ref=db.collection(col).doc(id);
+        if(skip&&(await ref.get()).exists){k++;continue}
+        await ref.set(j[col][id]);n++}catch(e){bad++;log('נכשל '+col+'/'+id+': '+(e.code||e.message))}
+    }}
+    log('הסתיים. נכתבו '+n+', דולגו '+k+', נכשלו '+bad+'.');
+  };
+});
+</script></body></html>
