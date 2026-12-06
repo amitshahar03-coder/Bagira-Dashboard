@@ -1323,7 +1323,7 @@ function dItemsAll(){
     x.st=x.st||'תקין';x.lines=Array.isArray(x.lines)?x.lines:[];
     let lvl;
     if(x.type==='status')lvl=dLvlOf(x.st);
-    else if(x.type==='qty'){const av=x.count==null?null:Math.max(0,x.count-(x.faulty||0));lvl=x.count==null?0:(x.need!=null&&av<x.need)?(av===0?3:2):(x.faulty>0?2:1)}
+    else if(x.type==='qty'){const fl=x.spare?(x.faulty||0):0,av=x.count==null?null:Math.max(0,x.count-fl);lvl=x.count==null?0:(x.need!=null&&av<x.need)?(av===0?3:2):(fl>0?2:1)}
     else lvl=x.lines.length?Math.max(...x.lines.map(l=>dLvlOf(l.st||'תקין'))):0;
     x.lvl=lvl;return x;
   });
@@ -1333,7 +1333,7 @@ function dWhyItems(its){
   const p=[];
   its.forEach(x=>{
     if(x.type==='status'&&x.lvl>1)p.push(x.name+': '+x.st);
-    else if(x.type==='qty'&&x.lvl>1){const av=Math.max(0,x.count-(x.faulty||0));p.push(x.name+': '+(x.need!=null&&av<x.need?av+' זמינים מתוך '+x.need:'')+(x.faulty>0?(x.need!=null&&av<x.need?' · ':'')+x.faulty+' תקולים לטיפול':''))}
+    else if(x.type==='qty'&&x.lvl>1){const fl=x.spare?(x.faulty||0):0,av=Math.max(0,x.count-fl);p.push(x.name+': '+(x.need!=null&&av<x.need?'חסרים '+(x.need-av)+' מתוך '+x.need:'')+(fl>0?(x.need!=null&&av<x.need?' · ':'')+fl+' תקולים לטיפול':''))}
     else if(x.type==='detail'&&x.lvl>1)p.push(x.name+': יש שורות לא תקינות');
     else if(x.type==='case'&&x.lvl>1)p.push(x.name+': '+(x.cx.cst==='תקולה'?'מזוודה תקולה':x.cx.stats.bad+' עמדות לא תקינות'));
   });
@@ -1484,9 +1484,9 @@ function dRow(x){
 function dGearRow(x){
   const ed=EDIT,i=k=>`data-di="${esc(x.id)}|${k}"`;
   const num=(v,k)=>`<input class="ed" type="number" min="0" style="width:80px" ${i(k)} data-dt="number" value="${v==null?'':v}">`;
-  const av=x.count==null?null:Math.max(0,x.count-(x.faulty||0));
+  const fault=x.spare?(x.faulty||0):0;
+  const av=x.count==null?null:Math.max(0,x.count-fault);
   const gap=x.need!=null&&av!=null?Math.max(0,x.need-av):null;
-  const fault=x.faulty||0;
   const sp=x.spare?` <span class="chip soft" data-tip="לכל ניידת יש פריט כזה, והכמות כאן היא ספייר נוסף">ספייר</span>`:'';
   let chipS;
   if(x.count==null)chipS=dChip(0,'טרם הוזנה כמות');
@@ -1497,7 +1497,7 @@ function dGearRow(x){
   const pct=x.need&&av!=null?Math.min(100,Math.round(av/x.need*100)):null;
   const name=ed?`<input class="ed" type="text" ${i('name')} value="${esc(x.name)}"><select class="ed" ${i('spare')} style="width:auto"><option value=""${x.spare?'':' selected'}>ציוד רגיל</option><option value="1"${x.spare?' selected':''}>ספייר</option></select><input class="ed" type="text" ${i('note')} placeholder="הערה" value="${esc(x.note||'')}">`:`<b>${esc(x.name)}</b>${sp}${x.note?`<small style="display:block">${esc(x.note)}</small>`:''}`;
   const c=(v,k,cls)=>ed?`<td>${num(v,k)}</td>`:`<td class="num">${v==null?'<span class="zero">—</span>':`<span class="${cls||''}">${v}</span>`}</td>`;
-  return `<tr><td>${name}</td>${c(x.need,'need')}${c(x.count,'count')}${c(x.faulty==null?null:x.faulty,'faulty',fault?'t-fault':'')}<td class="num">${av==null?'<span class="zero">—</span>':av}</td><td class="num">${gap==null?'<span class="zero">—</span>':gap?`<span class="t-lost">${gap}</span>`:'<span class="t-ok">0</span>'}</td><td>${chipS}${pct!=null&&!ed?`<small style="display:block" class="ltr">${pct}%</small>`:''}${ed?`<button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button>`:''}</td></tr>`;
+  return `<tr><td>${name}</td>${c(x.need,'need')}${c(x.count,'count')}${x.spare?c(x.faulty==null?null:x.faulty,'faulty',fault?'t-fault':''):'<td class="num"><span class="zero">—</span></td>'}<td class="num">${gap==null?'<span class="zero">—</span>':gap?`<span class="t-lost">${gap}</span>`:'<span class="t-ok">0</span>'}</td><td>${chipS}${pct!=null&&!ed?`<small style="display:block" class="ltr">${pct}%</small>`:''}${ed?`<button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button>`:''}</td></tr>`;
 }
 function devByVehicle(){
   const rows=DATA.filter(m=>!isEm(m)).map(m=>({m,L:devList(m)})).filter(x=>x.L.length).map(({m,L})=>{
@@ -1510,13 +1510,13 @@ function devByVehicle(){
   return `<details class="panel" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">פירוט לפי ניידת (גרסה, שרת ומי דורש טיפול)</summary><div class="tw"><table><thead><tr><th>ניידת</th><th>IFA תקינים</th><th>טאבלט תקין</th><th>גרסאות</th><th>שרת</th><th>דורשים עדכון גרסה</th><th>בשרת גיופרינג</th><th>לא נמצאו</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 function gearSection(c,gear){
-  const withNeed=gear.filter(x=>x.need!=null&&x.count!=null),short=withNeed.filter(x=>Math.max(0,x.count-(x.faulty||0))<x.need).length;
-  const faulty=gear.reduce((t,x)=>t+(x.faulty||0),0),pend=gear.filter(x=>x.count==null||x.need==null).length;
+  const withNeed=gear.filter(x=>x.need!=null&&x.count!=null),short=withNeed.filter(x=>Math.max(0,x.count-(x.spare?x.faulty||0:0))<x.need).length;
+  const faulty=gear.reduce((t,x)=>t+(x.spare?x.faulty||0:0),0),pend=gear.filter(x=>x.count==null||x.need==null).length;
   const kp=kpi('פריטי ציוד נלווה',gear.length+2,'','כולל טלפונים וטאבלטים','main')+kpi('בתקן מלא',`<span class="t-ok">${withNeed.length-short}</span>`,'/ '+withNeed.length)+kpi('חסרים להשלמה',`<span class="${short?'t-lost':'t-ok'}">${short}</span>`,'פריטים')+kpi('תקולים לטיפול',`<span class="${faulty?'t-fault':'t-ok'}">${faulty}</span>`)+kpi('ממתינים להזנה',pend);
   const dev=homeDevices({need:true,bare:true});
-  const tbl=gear.length||EDIT?`<div class="tw"><table><thead><tr><th>פריט</th><th>תקן (נדרש)</th><th>יש</th><th>תקולים</th><th>זמינים</th><th>חסר</th><th>מצב</th></tr></thead><tbody>${gear.map(dGearRow).join('')||'<tr><td colspan="7"><span class="zero">אין פריטים</span></td></tr>'}</tbody></table></div>`:'';
+  const tbl=gear.length||EDIT?`<div class="tw"><table><thead><tr><th>פריט</th><th>תקן (נדרש)</th><th>יש</th><th>תקולים</th><th>חסר</th><th>מצב</th></tr></thead><tbody>${gear.map(dGearRow).join('')||'<tr><td colspan="6"><span class="zero">אין פריטים</span></td></tr>'}</tbody></table></div>`:'';
   return `<section class="sec"><div class="sh"><h2>ציוד נלווה לאימונים</h2></div>
-   <p class="hint">ציוד שחובה לקחת לאימון ובלעדיו האימון לא יוצא לפועל. לכל פריט מוגדר תקן, ומעקב אחרי כמה יש, כמה מהם תקולים וכמה זמינים בפועל. פריט ספייר הוא כמות מעבר למה שכבר נמצא בכל ניידת. תקולים מורידים מהזמינים עד שמטפלים בהם.</p>
+   <p class="hint">ציוד שחובה לקחת לאימון ובלעדיו האימון לא יוצא לפועל. לכל פריט מוגדר תקן, ומעקב אחרי כמה יש, כמה מהם תקולים וכמה זמינים בפועל. פריט ספייר הוא כמות מעבר למה שכבר נמצא בכל ניידת. תקולים נספרים רק בפריטי ספייר (איפוסונים ופרוג׳קטורים), ומורידים מהכמות התקינה עד שמטפלים בהם. כל הנתונים ניתנים לעריכה בלחיצה על "עריכה": תקן, כמות ותקולים.</p>
    <section class="kpis">${kp}</section>${tbl}
    ${dev?`<h3 style="margin:10px 0 4px">טלפונים וטאבלטים</h3><p class="hint" style="margin:0">הנתונים נלקחים אוטומטית מסטטוסי הציוד בכל ניידת (דף אחזקה מגנט). תקן: ${GEAR_DEV_NEED.ifa} IFA ו־${GEAR_DEV_NEED.tab} טאבלטים.</p>${dev}${devByVehicle()}`:''}</section>`;
 }
