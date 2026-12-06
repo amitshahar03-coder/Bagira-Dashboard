@@ -1484,8 +1484,8 @@ function renderLoc(c){
 }
 /* 1.0.1: ערכות במחסן. לכל מחסן קטגוריות (חיישני ראש, נגב 7, מחסניות...), ובכל קטגוריה רשימת מזוודות. לכל מזוודה מספר, מספר סידורי, סטטוס, ופריסת עמדות עם סטטוס ומספר סידורי לכל עמדה. הכל נשמר ב-deptItems (type: cat / case). */
 const DCATSEED=[
- {id:'wh1-mag',loc:'wh1',name:'מחסניות',slots:30},{id:'wh1-head',loc:'wh1',name:'חיישני ראש',slots:30},{id:'wh1-negev',loc:'wh1',name:'נגב 7',slots:6},
- {id:'big-head',loc:'big',name:'חיישני ראש',slots:30},{id:'big-negev',loc:'big',name:'נגב 7',slots:6},{id:'big-mag',loc:'big',name:'מאג',slots:6},{id:'big-magnegev',loc:'big',name:'מאג / נגב 7',slots:6}
+ {id:'wh1-mag',loc:'wh1',name:'מחסניות',slots:30},{id:'wh1-head',loc:'wh1',name:'חיישני ראש',slots:30},{id:'wh1-negev',loc:'wh1',name:'נגב 7',slots:6,pair:'1'},
+ {id:'big-head',loc:'big',name:'חיישני ראש',slots:30},{id:'big-negev',loc:'big',name:'נגב 7',slots:6,pair:'1'},{id:'big-mag',loc:'big',name:'מאג',slots:6,pair:'1'},{id:'big-magnegev',loc:'big',name:'מאג / נגב 7',slots:6,pair:'1'}
 ];
 const DCASESEED=[
  {id:'wh1-mag-09',cat:'wh1-mag',label:'מזוודת מחסניות 09',note:'של גל'},
@@ -1495,7 +1495,8 @@ const DCASESEED=[
  ...[1,2,3].map(i=>({id:'big-negev-'+i,cat:'big-negev',label:'מזוודה '+i})),
  {id:'big-mag-1',cat:'big-mag',label:'מזוודה 1'},{id:'big-magnegev-1',cat:'big-magnegev',label:'מזוודה 1'}
 ];
-const DCATNAMES=[['חיישני ראש',30],['נגב 7',6],['מאג',6],['מחסניות',30],['סאטים',30],['אחר',30]];
+const DCATNAMES=[['חיישני ראש',30,''],['נגב 7',6,'1'],['מאג',6,'1'],['מחסניות',30,''],['סאטים',30,''],['אחר',30,'']];
+const DPART=[['a','סאט (אדפטור)'],['m','מחסנית']];
 const DPOS=[['','לא הוזן'],['תקין','תקין'],['תקלה','תקול'],['בתיקון','בתיקון'],['מושבת','מושבת'],['עמדה ריקה','חסר · אין דוח אובדן'],['דוח אובדן','חסר · יש דוח אובדן']];
 const DCST=[['','לא הוזן'],['תקינה','תקינה'],['תקולה','תקולה']];
 let DSEL='',DOPEN=new Set();
@@ -1504,36 +1505,45 @@ function dCatsOf(loc){
   const customs=Object.keys(DEDITS).filter(id=>DEDITS[id].type==='cat'&&!DCATSEED.some(x=>x.id===id)).sort().map(id=>({...DEDITS[id],id}));
   return seeds.concat(customs).filter(x=>!x.deleted&&x.loc===loc);
 }
-function dCaseStats(x,slots){
-  const pos=x.pos||{};let set=0,ok=0,bad=0;
-  for(let p=1;p<=slots;p++){const s=(pos[p]||{}).s||'';if(s){set++;if(s==='תקין')ok++;else bad++}}
-  return {slots,set,ok,bad};
+function dCaseStats(x,slots,pair){
+  const pos=x.pos||{};let set=0,ok=0,bad=0,aOk=0,mOk=0;
+  for(let p=1;p<=slots;p++){const e=pos[p]||{};
+    if(pair){const a=e.as||'',m=e.ms||'';if(a||m){set++;if(a==='תקין'&&m==='תקין')ok++;else if((a&&a!=='תקין')||(m&&m!=='תקין'))bad++}if(a==='תקין')aOk++;if(m==='תקין')mOk++}
+    else{const st=e.s||'';if(st){set++;if(st==='תקין')ok++;else bad++}}}
+  return {slots,set,ok,bad,aOk,mOk,pair:!!pair};
 }
 function dCasesOf(loc){
   const cats=dCatsOf(loc),out=[];
   const all=DCASESEED.map(x=>({...x,...(DEDITS[x.id]||{}),id:x.id,cat:x.cat})).concat(Object.keys(DEDITS).filter(id=>DEDITS[id].type==='case'&&!DCASESEED.some(x=>x.id===id)).sort().map(id=>({...DEDITS[id],id})));
   cats.forEach(c=>all.filter(x=>x.cat===c.id&&!x.deleted).forEach(x=>{
-    const slots=Math.max(1,Number(x.slots)||Number(c.slots)||1);x.catName=c.name;x.slots=slots;x.stats=dCaseStats(x,slots);
+    const slots=Math.max(1,Number(x.slots)||Number(c.slots)||1);x.catName=c.name;x.slots=slots;x.pair=!!c.pair;x.stats=dCaseStats(x,slots,x.pair);
     const s=x.stats;x.lvl=x.cst==='תקולה'?3:s.bad?2:s.set?1:0;out.push(x)}));
   return out;
 }
 function dCaseCard(x){
-  const ed=EDIT,st=x.stats,pos=x.pos||{},i=k=>`data-di="${esc(x.id)}|${k}"`;
-  const sq=Array.from({length:st.slots},(_,pi)=>{const p=pi+1,e=pos[p]||{},s=e.s||'',key=x.id+'|'+p,sel=DSEL===key;
-    return `<div class="sq${ed?' dsq':''}" style="${cv(s?info(s).c:'nosn')}${sel?';outline:2px solid #1f6fd6;outline-offset:1px':''}" ${ed?`data-dsq="${esc(key)}" role="button" tabindex="0"`:''} title="${esc(x.label||'')} · עמדה ${p} · ${s?esc(info(s).label):'לא הוזן'}${e.sn?' · '+esc(e.sn):''}">${p}</div>`}).join('');
+  const ed=EDIT,st=x.stats,pos=x.pos||{},pair=x.pair,i=k=>`data-di="${esc(x.id)}|${k}"`;
+  const kitCol=e=>{if(!pair)return e.s?info(e.s).c:'nosn';const a=e.as||'',m=e.ms||'';const bad=[a,m].find(v=>v&&v!=='תקין');return bad?info(bad).c:(a==='תקין'&&m==='תקין')?'ok':'nosn'};
+  const kitTip=(p,e)=>pair?`ערכה ${p} · סאט: ${e.as?info(e.as).label:'לא הוזן'}${e.asn?' ('+e.asn+')':''} · מחסנית: ${e.ms?info(e.ms).label:'לא הוזן'}${e.msn?' ('+e.msn+')':''}`:`עמדה ${p} · ${e.s?info(e.s).label:'לא הוזן'}${e.sn?' · '+e.sn:''}`;
+  const sq=Array.from({length:st.slots},(_,pi)=>{const p=pi+1,e=pos[p]||{},key=x.id+'|'+p,sel=DSEL===key;
+    return `<div class="sq${ed?' dsq':''}" style="${cv(kitCol(e))}${sel?';outline:2px solid #1f6fd6;outline-offset:1px':''}" ${ed?`data-dsq="${esc(key)}" role="button" tabindex="0"`:''} title="${esc(x.label||'')} · ${esc(kitTip(p,e))}">${p}</div>`}).join('');
+  const opt=(val,a)=>`<select class="ed" ${a}>${DPOS.map(([v,l])=>`<option value="${esc(v)}"${v===(val||'')?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
   let editor='';
   if(ed&&DSEL.startsWith(x.id+'|')){const p=Number(DSEL.split('|')[1]),e=pos[p]||{},a=f=>`data-dpos="${esc(x.id)}|${p}|${f}"`;
-    editor=`<div class="frow"><label class="edl">עמדה ${p}<select class="ed" ${a('s')}>${DPOS.map(([v,l])=>`<option value="${esc(v)}"${v===(e.s||'')?' selected':''}>${esc(l)}</option>`).join('')}</select></label><label class="edl" style="flex:2 1 140px">מספר סידורי<input class="ed" type="text" ${a('sn')} value="${esc(e.sn||'')}"></label><button type="button" class="btn alt" data-dsqx="1">סגור</button></div>`}
-  const head=ed?`<div class="frow"><label class="edl" style="flex:2 1 120px">מספר / שם מזוודה<input class="ed" type="text" ${i('label')} value="${esc(x.label||'')}"></label><label class="edl" style="flex:2 1 120px">מספר סידורי<input class="ed" type="text" ${i('sn')} value="${esc(x.sn||'')}"></label><label class="edl">עמדות<input class="ed" type="number" min="1" style="width:70px" ${i('slots')} data-dt="number" value="${st.slots}"></label><label class="edl">סטטוס מזוודה<select class="ed" ${i('cst')}>${DCST.map(([v,l])=>`<option value="${esc(v)}"${v===(x.cst||'')?' selected':''}>${esc(l)}</option>`).join('')}</select></label><label class="edl" style="flex:2 1 120px">הערה<input class="ed" type="text" ${i('note')} value="${esc(x.note||'')}"></label><button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button></div>`
+    editor=pair?`<div class="panel" style="gap:6px"><b>ערכה ${p}</b>${[['a','as','asn','סאט (אדפטור)'],['m','ms','msn','מחסנית']].map(([,sf,nf,lbl])=>`<div class="frow"><label class="edl">${lbl}: סטטוס${opt(e[sf],a(sf))}</label><label class="edl" style="flex:2 1 140px">מספר סידורי<input class="ed" type="text" ${a(nf)} value="${esc(e[nf]||'')}"></label></div>`).join('')}<button type="button" class="btn alt" data-dsqx="1">סגור</button></div>`
+     :`<div class="frow"><label class="edl">עמדה ${p}${opt(e.s,a('s'))}</label><label class="edl" style="flex:2 1 140px">מספר סידורי<input class="ed" type="text" ${a('sn')} value="${esc(e.sn||'')}"></label><button type="button" class="btn alt" data-dsqx="1">סגור</button></div>`}
+  const head=ed?`<div class="frow"><label class="edl" style="flex:2 1 120px">מספר / שם מזוודה<input class="ed" type="text" ${i('label')} value="${esc(x.label||'')}"></label><label class="edl" style="flex:2 1 120px">מספר סידורי<input class="ed" type="text" ${i('sn')} value="${esc(x.sn||'')}"></label><label class="edl">${pair?'ערכות':'עמדות'}<input class="ed" type="number" min="1" style="width:70px" ${i('slots')} data-dt="number" value="${st.slots}"></label><label class="edl">סטטוס מזוודה<select class="ed" ${i('cst')}>${DCST.map(([v,l])=>`<option value="${esc(v)}"${v===(x.cst||'')?' selected':''}>${esc(l)}</option>`).join('')}</select></label><label class="edl" style="flex:2 1 120px">הערה<input class="ed" type="text" ${i('note')} value="${esc(x.note||'')}"></label><button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button></div>`
    :`<div class="h"><div class="tl"><b>${esc(x.label||'מזוודה')}</b>${x.sn?` <span class="chip soft ltr">${esc(x.sn)}</span>`:''} ${x.cst?dChip(x.cst==='תקולה'?3:1,'מזוודה '+x.cst):''}</div>${x.note?`<span class="hint" style="margin:0">${esc(x.note)}</span>`:''}</div>`;
-  return `<div class="case ${x.cst==='תקולה'?'bad':''}">${head}<div class="meta"><span class="chip soft">תקינים <span class="ltr">${st.ok}/${st.slots}</span></span>${st.bad?`<span class="chip soft">לא תקינים ${st.bad}</span>`:''}${st.set===0?dChip(0,'טרם הוזן תוכן'):''}</div><div class="sqs">${sq}</div>${editor}</div>`;
+  const unit=pair?'ערכות':'עמדות';
+  const meta=`<div class="meta"><span class="chip soft">${pair?'ערכות תקינות':'תקינים'} <span class="ltr">${st.ok}/${st.slots}</span></span>${pair?`<span class="chip soft">סאטים תקינים <span class="ltr">${st.aOk}/${st.slots}</span></span><span class="chip soft">מחסניות תקינות <span class="ltr">${st.mOk}/${st.slots}</span></span>`:''}${st.bad?`<span class="chip soft">לא תקינות ${st.bad}</span>`:''}${st.set===0?dChip(0,'טרם הוזן תוכן'):''}</div>`;
+  const tbl=pair&&!ed?`<details style="margin-top:4px"><summary style="cursor:pointer;font-weight:700;font-size:13px">פירוט ערכות ומספרים סידוריים</summary><div class="tw"><table><thead><tr><th>ערכה</th><th>סאט (SN)</th><th>מחסנית (SN)</th></tr></thead><tbody>${Array.from({length:st.slots},(_,pi)=>{const p=pi+1,e=pos[p]||{},c=(s,n)=>`${s?dChip(s==='תקין'?1:s==='תקלה'||s==='בתיקון'?2:3,info(s).short):dChip(0,'לא הוזן')}${n?` <span class="ltr">${esc(n)}</span>`:''}`;return `<tr><td>${p}</td><td>${c(e.as,e.asn)}</td><td>${c(e.ms,e.msn)}</td></tr>`}).join('')}</tbody></table></div></details>`:'';
+  return `<div class="case ${x.cst==='תקולה'?'bad':''}">${head}${meta}<div class="sqs">${sq}</div>${editor}${tbl}</div>`;
 }
 function dCatSection(c){
   const cases=dCasesOf(c.loc).filter(x=>x.cat===c.id);
   const ok=cases.reduce((t,x)=>t+x.stats.ok,0),tot=cases.reduce((t,x)=>t+x.stats.slots,0),bad=cases.reduce((t,x)=>t+x.stats.bad,0),badCases=cases.filter(x=>x.cst==='תקולה').length;
   const open=DOPEN.has(c.id)||EDIT,ed=EDIT;
-  const bar=`<summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 2px"><b style="font-size:16px">ערכות · ${esc(c.name)}</b><span class="chip blue">${cases.length} מזוודות</span><span class="chip soft">תקינים <span class="ltr">${ok}/${tot}</span></span>${bad?dChip(2,bad+' לא תקינים'):''}${badCases?dChip(3,badCases+' מזוודות תקולות'):''}</summary>`;
-  const ctl=ed?`<div class="frow"><label class="edl">שם הקטגוריה<input class="ed" type="text" data-di="${esc(c.id)}|name" value="${esc(c.name)}"></label><label class="edl">עמדות במזוודה (ברירת מחדל)<input class="ed" type="number" min="1" style="width:80px" data-di="${esc(c.id)}|slots" data-dt="number" value="${Number(c.slots)||1}"></label><button type="button" class="btn alt" data-dcadd="${esc(c.id)}">+ הוסף מזוודה</button><button type="button" class="btn alt" data-ddel="${esc(c.id)}">מחק קטגוריה</button></div>`:'';
+  const bar=`<summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 2px"><b style="font-size:16px">ערכות · ${esc(c.name)}</b><span class="chip blue">${cases.length} מזוודות</span><span class="chip soft">${c.pair?'ערכות תקינות':'תקינים'} <span class="ltr">${ok}/${tot}</span></span>${bad?dChip(2,bad+' לא תקינים'):''}${badCases?dChip(3,badCases+' מזוודות תקולות'):''}</summary>`;
+  const ctl=ed?`<div class="frow"><label class="edl">שם הקטגוריה<input class="ed" type="text" data-di="${esc(c.id)}|name" value="${esc(c.name)}"></label><label class="edl">סוג פריסה<select class="ed" data-di="${esc(c.id)}|pair"><option value=""${c.pair?'':' selected'}>עמדה בודדת</option><option value="1"${c.pair?' selected':''}>ערכה: סאט + מחסנית</option></select></label><label class="edl">עמדות או ערכות במזוודה (ברירת מחדל)<input class="ed" type="number" min="1" style="width:80px" data-di="${esc(c.id)}|slots" data-dt="number" value="${Number(c.slots)||1}"></label><button type="button" class="btn alt" data-dcadd="${esc(c.id)}">+ הוסף מזוודה</button><button type="button" class="btn alt" data-ddel="${esc(c.id)}">מחק קטגוריה</button></div>`:'';
   return `<section class="sec"><details data-dopen="${esc(c.id)}"${open?' open':''} class="panel">${bar}${ctl}<div class="cases-grid wide">${cases.map(dCaseCard).join('')||'<span class="zero">אין מזוודות בקטגוריה</span>'}</div></details></section>`;
 }
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.dopen){if(d.open)DOPEN.add(d.dataset.dopen);else DOPEN.delete(d.dataset.dopen)}},true);
@@ -1544,11 +1554,11 @@ document.addEventListener('click',e=>{
   const a=e.target.closest&&e.target.closest('[data-dcadd]');
   if(a){const cat=dCatsOf(DLOCS.find(l=>dCatsOf(l.key).some(c=>c.id===a.dataset.dcadd)).key).find(c=>c.id===a.dataset.dcadd);dSave('k'+Date.now().toString(36),{label:'מזוודה חדשה'},{type:'case',cat:cat.id,loc:cat.loc});return}
   const g=e.target.closest&&e.target.closest('[data-dcatadd]');
-  if(g){const loc=g.dataset.dcatadd,nm=document.getElementById('dcat-'+loc).value,sl=(DCATNAMES.find(x=>x[0]===nm)||[0,30])[1];dSave('g'+Date.now().toString(36),{},{type:'cat',loc,name:nm,slots:sl})}
+  if(g){const loc=g.dataset.dcatadd,nm=document.getElementById('dcat-'+loc).value;const dn=DCATNAMES.find(x=>x[0]===nm)||[0,30,''];dSave('g'+Date.now().toString(36),{},{type:'cat',loc,name:nm,slots:dn[1],pair:dn[2]})}
 });
 document.addEventListener('change',e=>{
   const t=e.target.closest&&e.target.closest('[data-dpos]');
-  if(t){const [id,p,f]=t.dataset.dpos.split('|');const it=dCasesAll().find(x=>x.id===id);if(!it)return;const pos=Object.assign({},it.pos||{});pos[p]=Object.assign({},pos[p]||{},{[f]:t.value});if(!pos[p].s&&!pos[p].sn)delete pos[p];dSave(id,{pos})}
+  if(t){const [id,p,f]=t.dataset.dpos.split('|');const it=dCasesAll().find(x=>x.id===id);if(!it)return;const pos=Object.assign({},it.pos||{});pos[p]=Object.assign({},pos[p]||{},{[f]:t.value});if(!['s','sn','as','asn','ms','msn'].some(k=>pos[p][k]))delete pos[p];dSave(id,{pos})}
 });
 const dCasesAll=()=>DLOCS.flatMap(l=>dCasesOf(l.key));
 function dSave(id,patch,base){
