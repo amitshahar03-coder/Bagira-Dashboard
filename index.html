@@ -76,6 +76,8 @@ select{font:inherit;font-weight:700;font-size:15px;color:var(--ink);background:v
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none;outline:1px solid rgba(128,128,128,.35);outline-offset:-1px}
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.more>summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 2px;color:var(--ink,#1c2a33)}.more[open]>summary{margin-bottom:8px}.more{margin-top:6px}
+td small{display:block;font-weight:400;font-size:11px;color:#56636c}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:center;align-items:center}
 .kpi .l{color:var(--muted);font-size:13px}
@@ -439,14 +441,12 @@ a.dcard:hover{border-color:var(--accent)}
   </header>
   <div class="bar">
     <nav class="tabs" id="tabs" aria-label="תחומים"></nav>
-    <div class="scope"><span class="lbl">תחום תצוגה:</span><div class="sortbar" id="scope"></div></div>
-    <div class="pick" id="pickWrap"><label for="view">פרטי ניידת:</label><select id="view"></select></div>
     <div class="legend" id="legend" aria-label="מקרא"></div>
     <div class="mleg" id="mleg"></div>
   </div>
   <main id="main" class="sec" style="gap:18px"></main>
 </div>
-<footer style="text-align:center;font-size:12px;color:#56636c;padding:10px">דשבורד מחלקתי · גרסה 1.0</footer>
+<footer style="text-align:center;font-size:12px;color:#56636c;padding:10px">דשבורד מחלקתי · גרסה 1.0.1</footer>
 <div id="tip"></div>
 <div id="pop" role="tooltip"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -873,7 +873,7 @@ const FSORTS=[['sev','לפי חומרה'],['test','לפי ימים עד הטסט
 let SCOPE='all';
 const SR=()=>SCOPE==='all'||SCOPE==='drones';
 const SF=()=>SCOPE==='all'||SCOPE==='fleet',SM=()=>SCOPE==='all'||SCOPE==='maint',SD=()=>SCOPE==='all'||SCOPE==='dept';
-try{const s=localStorage.getItem('dash-scope');if(['all','fleet','maint','dept'].includes(s))SCOPE=s}catch(e){}
+try{localStorage.removeItem('dash-scope')}catch(e){} // 1.0.1: תחום תצוגה הוסר, תמיד 'הכל'
 let DATA=[],FLEET=[],SRC_M=SRC_NAME,SRC_F=SRC_F_NAME;
 
 const sod=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
@@ -1313,7 +1313,7 @@ function homeTable(ids){
   }).join('');
   return `<div class="tw"><table><thead><tr>${th('ניידת')}${th('סטטוס כולל')}${sf?th('רכב')+th('מה דורש תשומת לב ברכב'):''}${sm?th('ערכות רובאי תקינות')+th('מזוודות תקינות'):''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
-function alertsList(){
+function alertsList(limit){
   const items=[];
   if(SF())FLEET.forEach(v=>{if(v.lvl>1)items.push({id:v.id,lvl:v.lvl,dom:'רכב',t:v.why})});
   if(SM())DATA.forEach(m=>{if(m.alert!=='ok'){const p=['ערכות רובאי '+m.ready+'/'+m.cap+(m.cap>m.ready?' · מגביל: '+m.limit.join(', '):'')];if(m.badCases)p.push('מזוודות תקולות: '+badList(m));items.push({id:m.id,lvl:LV[m.alert],dom:'אחזקה',t:p.join(' · ')})}});
@@ -1321,29 +1321,33 @@ function alertsList(){
   if(SR())drAlerts().forEach(i=>dpt.push({lvl:i.lvl,name:i.name,t:i.t,href:'#drones-status',dom:'רחפנים'}));
   items.sort((a,b)=>b.lvl-a.lvl||a.id.localeCompare(b.id)||a.dom.localeCompare(b.dom));
   if(!items.length&&!dpt.length)return '<p class="t-ok" style="margin:0;font-weight:500">אין התראות פתוחות.</p>';
-  return `<ul class="alerts">${items.map(i=>`<li class="a${i.lvl}">${mbadge(i.id,{href:'#v'+i.id,short:true})}<span class="chip soft">${i.dom}</span><span>${esc(i.t)}</span></li>`).join('')}${dpt.map(i=>`<li class="a${i.lvl}"><a href="${i.href||'#dept'}"><b>${esc(i.name)}</b></a><span class="chip soft">${i.dom||'ציוד מחלקתי'}</span><span>${esc(i.t)}</span></li>`).join('')}</ul>`;
+  const li=items.map(i=>({l:i.lvl,h:`<li class="a${i.lvl}">${mbadge(i.id,{href:'#v'+i.id,short:true})}<span class="chip soft">${i.dom}</span><span>${esc(i.t)}</span></li>`})).concat(dpt.map(i=>({l:i.lvl,h:`<li class="a${i.lvl}"><a href="${i.href||'#dept'}"><b>${esc(i.name)}</b></a><span class="chip soft">${i.dom||'ציוד מחלקתי'}</span><span>${esc(i.t)}</span></li>`})));
+  if(limit&&li.length>limit+1){li.sort((a,b)=>b.l-a.l); // 1.0.1: בדף הבית רק החמורות, השאר מקופלות
+    return `<ul class="alerts">${li.slice(0,limit).map(x=>x.h).join('')}</ul><details class="more"><summary>עוד ${li.length-limit} התראות</summary><ul class="alerts">${li.slice(limit).map(x=>x.h).join('')}</ul></details>`}
+  return `<ul class="alerts">${li.map(x=>x.h).join('')}</ul>`;
 }
 function renderHome(ids){
   const fs=SF()?FLEET:[],ms=SM()?DATA:[];
   const ls=ids.map(overall),c=l=>ls.filter(x=>x===l).length;
   const sum=f=>ms.reduce((t,m)=>t+f(m),0);
-  let k=ids.length?kpi('ניידות במעקב',ids.length,'','לפי התחום שנבחר','main')+kpi('דורשות טיפול',`<span class="t-lost">${c(3)}</span>`)+kpi('דורשות מעקב',`<span class="t-fault">${c(2)}</span>`)+kpi('תקינות',`<span class="t-ok">${c(1)}</span>`):'';
-  if(fs.length)k+=kpi('רכבים כשירים',fs.filter(v=>!v.down).length,'/ '+fs.length,fs.filter(v=>v.down).length+' מושבתות');
-  if(ms.length){const cs=sum(m=>m.cases);k+=kpi('ערכות רובאי תקינות',sum(m=>m.ready),'/ '+sum(m=>m.cap),cs?'מזוודות תקינות: '+(cs-sum(m=>m.badCases))+' / '+cs:'סאט + מחסנית + חיישן ראש')}
-  const panels=[];
-  if(SD()){DEPT.forEach(calcDept);const fl=DEPT.filter(c=>c.total);k+=kpi('ציוד מחלקתי תקין',fl.reduce((t,c)=>t+c.ok,0),'/ '+fl.reduce((t,c)=>t+c.total,0),fl.filter(c=>c.lvl>1).length+' קטגוריות דורשות מעקב או טיפול');panels.push(`<div class="panel"><h3>ציוד מחלקתי</h3><p class="hint" style="margin:0">${DEPT.map(c=>esc(c.name)+': '+(c.total?esc(deptWhy(c)):'טרם הוזן')).join('<br>')}</p><a class="back" href="#dept">לפירוט הציוד המחלקתי ←</a></div>`)}
-  if(SR()){const of=openFaults();k+=kpi('רחפנים: תקלות פתוחות',`<span class="${of.length?'t-lost':'t-ok'}">${of.length}</span>`,'','ערכות תקינות: '+DR.kits.filter(x=>x.st==='תקין').length+' / '+DR.kits.length);panels.push(`<div class="panel"><h3>רחפנים</h3><p class="hint" style="margin:0">רחפניסטים: ${DR.pilots.length} · עם רישיון: ${DR.pilots.filter(p=>pcalc(p).licensed).length} · תקלות פתוחות: ${of.length}.</p><a class="back" href="#drones">לקטגוריית הרחפנים ←</a></div>`)}
-  if(fs.length)panels.push(`<div class="panel"><h3>רכבים</h3><p class="hint" style="margin:0">${fs.filter(v=>v.lvl===3).length} דורשות טיפול · ${fs.filter(v=>v.lvl===2).length} דורשות מעקב · ${fs.filter(v=>v.lvl===1).length} תקינות. תקלות פתוחות: ${fs.filter(v=>v.faultOpen).length}.</p><a class="back" href="#fleet">לפירוט הרכבים ←</a></div>`);
-  if(ms.length)panels.push(`<div class="panel"><h3>אחזקה (מגנט)</h3><p class="hint" style="margin:0">${ms.filter(m=>m.alert==='crit').length} ניידות בהתראה אדומה · ${ms.filter(m=>m.alert==='warn').length} בהתראה. ערכות רובאי תקינות: ${sum(m=>m.ready)} מתוך ${sum(m=>m.cap)}.</p><a class="back" href="#maint">לפירוט האחזקה ←</a></div>`);
+  // 1.0.1: דף בית תמציתי: מספרים מרכזיים, טבלת נושאים, התראות, ופירוט ניידות מקופל
+  let k='';const rows=[];
+  const row=(name,unit,main,ok,warn,crit,href)=>{const l=crit?3:warn?2:1;rows.push(`<tr><td><b>${name}</b><small>${unit}</small></td><td>${fpillK(LKEY[l])}</td><td>${main}</td><td class="num">${crit?`<span class="t-lost">${crit}</span>`:'<span class="zero">0</span>'}</td><td class="num">${warn?`<span class="t-fault">${warn}</span>`:'<span class="zero">0</span>'}</td><td class="num"><span class="t-ok">${ok}</span></td><td><a class="back" href="${href}">פירוט ←</a></td></tr>`)};
+  if(ids.length){k+=kpi('ניידות תקינות',c(1),'/ '+ids.length,c(3)+' דורשות טיפול · '+c(2)+' דורשות מעקב','main');row('ניידות (סטטוס כולל)','ניידות',fmt(c(1),ids.length),c(1),c(2),c(3),'#home')}
+  if(fs.length){const up=fs.filter(v=>!v.down).length;k+=kpi('רכבים כשירים',up,'/ '+fs.length,fs.filter(v=>v.down).length+' מושבתות');row('רכבים','רכבים',fmt(up,fs.length)+'<small>כשירים</small>',fs.filter(v=>v.lvl===1).length,fs.filter(v=>v.lvl===2).length,fs.filter(v=>v.lvl===3).length,'#fleet')}
+  if(ms.length){const cs=sum(m=>m.cases);k+=kpi('ערכות רובאי תקינות',sum(m=>m.ready),'/ '+sum(m=>m.cap),cs?'מזוודות תקינות: '+(cs-sum(m=>m.badCases))+' / '+cs:'');row('אחזקה (מגנט)','ניידות',fmt(sum(m=>m.ready),sum(m=>m.cap))+'<small>ערכות רובאי תקינות</small>',ms.filter(m=>m.alert==='ok').length,ms.filter(m=>m.alert==='warn').length,ms.filter(m=>m.alert==='crit').length,'#maint')}
+  if(SD()){DEPT.forEach(calcDept);const fl=DEPT.filter(x=>x.total),tot=fl.reduce((t,x)=>t+x.total,0),okn=fl.reduce((t,x)=>t+x.ok,0);k+=kpi('ציוד מחלקתי תקין',okn,'/ '+tot,fl.filter(x=>x.lvl>1).length+' קטגוריות דורשות מעקב או טיפול');row('ציוד מחלקתי','קטגוריות',fmt(okn,tot)+'<small>פריטים תקינים</small>',fl.filter(x=>x.lvl===1).length,fl.filter(x=>x.lvl===2).length,fl.filter(x=>x.lvl===3).length,'#dept')}
+  if(SR()){const of=openFaults(),al=drAlerts(),kt=DR.kits.filter(x=>x.st==='תקין').length;k+=kpi('רחפנים: תקלות פתוחות',`<span class="${of.length?'t-lost':'t-ok'}">${of.length}</span>`,'','ערכות תקינות: '+kt+' / '+DR.kits.length);row('רחפנים','התראות',fmt(kt,DR.kits.length)+'<small>ערכות תקינות</small>',0,al.filter(i=>i.lvl===2).length,al.filter(i=>i.lvl===3).length,'#drones')}
+  const topics=rows.length?`<section class="sec"><h2>תמונת מצב לפי נושא</h2><div class="tw"><table><thead><tr><th>נושא</th><th>מצב</th><th>מדד מרכזי</th><th>דורשים טיפול</th><th>דורשים מעקב</th><th>תקינים</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`:'';
   return `${SF()?clockBanner(fs):''}<section class="kpis">${k}</section>
-  <section class="sec"><h2>מה דורש תשומת לב עכשיו</h2>${alertsList()}</section>
-  ${ids.length?`<section class="sec"><h2>פריסת הניידות</h2><p class="hint">שורה לכל ניידת, ממוינת לפי חומרה. לחיצה על ניידת פותחת את כל הפרטים שלה. מנהל ניידת יכול לבחור את הניידת שלו מהרשימה למעלה.</p>${homeTable(ids)}</section>`:''}
-  <section class="sec"><h2>לפי תחום</h2><div class="grid2">${panels.join('')}</div></section>`;
+  ${topics}
+  <section class="sec"><h2>מה דורש תשומת לב עכשיו</h2>${alertsList(6)}</section>
+  ${ids.length?`<section class="sec"><details class="more"><summary>פריסת הניידות (שורה לכל ניידת, ממוינת לפי חומרה)</summary>${homeTable(ids)}</details></section>`:''}`;
 }
 function renderVehicle(id){
   const v=FLEET.find(x=>x.id===id),m=DATA.find(x=>x.id===id);
   const sf=SF(),sm=SM();
-  if(!((sf&&v)||(sm&&m)))return `<div><a class="back" href="#home">← חזרה לדף הבית</a></div><div class="panel"><h3>לא נמצאו נתונים לניידת ${esc(id)}</h3><p class="hint" style="margin:0">בדוק שהניידת מופיעה בקובץ, או שנה את התחום בבורר למעלה.</p></div>`;
+  if(!((sf&&v)||(sm&&m)))return `<div><a class="back" href="#home">← חזרה לדף הבית</a></div><div class="panel"><h3>לא נמצאו נתונים לניידת ${esc(id)}</h3><p class="hint" style="margin:0">בדוק שהניידת מופיעה בקובץ, </p></div>`;
   const pills=(sf&&v?`<span class="lbl">רכב</span>${fpillK(v.alert)}`:'')+(sm&&m?`<span class="lbl">אחזקה</span>${pill(m)}`:'');
   let h=`<div><a class="back" href="#home">← חזרה לדף הבית</a></div>
    <div class="ch" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${mbadge(id,{big:true,link:false})}${v?`<span class="tag" style="font-size:14px">${esc(v.type)}</span>`:''}${m&&isEm(m)?'<span class="tag" style="font-size:14px">ניידת חירום</span>':''}${pills}</div>`;
@@ -1396,11 +1400,6 @@ function route(keep){
   const cur=view==='mmicro'?'maint':view==='veh'?'':view==='dpilot'?'drones':view;
   const tabs=[['home','דף בית']];if(SF())tabs.push(['fleet','רכבים']);if(SM())tabs.push(['maint','אחזקה (מגנט)']);if(SD())tabs.push(['dept','ציוד מחלקתי']);if(SR())tabs.push(['drones','רחפנים']);
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<a href="#${k}"${cur===k?' aria-current="page"':''}>${l}</a>`).join('');
-  $('#scope').innerHTML=[['all','הכל'],['fleet','רכבים'],['maint','אחזקה'],['dept','ציוד מחלקתי'],['drones','רחפנים']].map(([k,l])=>`<button type="button" class="sb" data-scope="${k}" aria-pressed="${SCOPE===k}">${l}</button>`).join('');
-  const sel=$('#view');
-  sel.innerHTML=`<option value="">בחר ניידת…</option>`+ids.map(x=>`<option value="${x}">ניידת ${x}</option>`).join('');
-  sel.value=view==='veh'&&ids.includes(id)?id:'';
-  const pw=$('#pickWrap');if(pw)pw.style.display=(view==='fleet')?'none':'';
   const lg=(view==='home'||view==='fleet'||view==='dept'||view==='drones'||view==='dpilot')?lvLegend:(view==='maint'||view==='mmicro')?legend(DATA):SCOPE==='fleet'?lvLegend:SCOPE==='maint'?legend(DATA):lvLegend+'<span class="lbl">|</span>'+legend(DATA);
   $('#legend').innerHTML=lg;
   $('#mleg').innerHTML='<span class="lbl">הניידת שלי:</span>'+ids.map(x=>mbadge(x,{short:true,href:'#v'+x})).join('');
@@ -1408,7 +1407,6 @@ function route(keep){
   $('#src').innerHTML='נכון ל־'+fd(new Date())+' · '+parts.join(' · ');
   if(!keep)window.scrollTo(0,0);
 }
-$('#view').onchange=e=>{location.hash=e.target.value?'v'+e.target.value:'home'};
 window.addEventListener('hashchange',()=>route());
 document.addEventListener('change',e=>{
   const el=e.target.closest&&e.target.closest('[data-edit]');if(!el)return;
@@ -1432,8 +1430,6 @@ document.addEventListener('click',e=>{
   if(act){if(act.dataset.act==='edit'){EDIT=!EDIT;route(true);return}if(act.dataset.act==='reset'){resetEdits(act.dataset.id);return}}
   const b=e.target.closest&&e.target.closest('[data-sort]');if(b){SORT=b.dataset.sort;route(true);return}
   const fb=e.target.closest&&e.target.closest('[data-fsort]');if(fb){FSORT=fb.dataset.fsort;route(true);return}
-  const s=e.target.closest&&e.target.closest('[data-scope]');
-  if(s){SCOPE=s.dataset.scope;try{localStorage.setItem('dash-scope',SCOPE)}catch(_){}route(true)}
 });
 document.addEventListener('change',e=>{const i=e.target.closest&&e.target.closest('[data-cfg]');if(i){const k=i.dataset.cfg;let n=Math.max(0,Number(i.value)||0);if(k==='dueDay')n=Math.min(28,Math.max(1,Math.round(n)||25));CFG[k]=n;route(true);if(k==='dueDay'&&DB)DB.doc('fleetConfig/main').set({dueDay:n}).catch(()=>{DBMSG='שמירת היום נכשלה (אין הרשאה?)';route(true)})}});
 
