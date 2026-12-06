@@ -684,11 +684,16 @@ const DEVST=[['','לא הוזן'],['תקין','תקין'],['בטיפול','בט�
 const DEVSRV=[['','לא הוזן'],['מגנט','מגנט'],['גיופרינג','גיופרינג']];
 function devSeed(id,k){const n=parseInt(id,10);
   if(!(n>=1&&n<=8))return {};
-  if(k==='t1')return {tab:'טאבלט '+n};
-  const i=k==='p1'?2*n-1:2*n;return n<=7?{ifa:i}:{};
+  if(k==='t1')return {tab:'טאבלט '+n,st:'תקין',ver:'3.0.12',srv:'מגנט'};
+  if(n===8)return {};
+  const ifa=k==='p1'?2*n-1:2*n;
+  if(ifa===3)return {ifa,st:'חסר'}; // IFA 3 לא נמצא
+  const d={ifa,st:'תקין',ver:'3.0.12',srv:n===1?'גיופרינג':'מגנט'};
+  if(ifa===4||ifa===9||ifa===10)d.ver='3.0.11';
+  return d;
 }
 function devGet(id,k){
-  const e=((MEDITS[id]||{}).dev||{})[k]||{},b=devSeed(id,k),d={ifa:b.ifa||null,tab:b.tab||'',st:'',ver:'',srv:''};
+  const e=((MEDITS[id]||{}).dev||{})[k]||{},b=devSeed(id,k),d={ifa:b.ifa||null,tab:b.tab||'',st:b.st||'',ver:b.ver||'',srv:b.srv||''};
   Object.assign(d,e);
   d.unusable=d.srv==='גיופרינג'&&GEO_UNUSABLE;
   d.lvl=d.unusable||d.st==='חסר'?3:d.st==='בטיפול'?2:d.st==='תקין'?1:0;
