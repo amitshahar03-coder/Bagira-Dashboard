@@ -78,6 +78,7 @@ select{font:inherit;font-weight:700;font-size:15px;color:var(--ink);background:v
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .more>summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 2px;color:var(--ink,#1c2a33)}.more[open]>summary{margin-bottom:8px}.more{margin-top:6px}
 td small{display:block;font-weight:400;font-size:11px;color:#56636c}
+.sq.dsq{cursor:pointer}.sq.dsq:hover{outline:2px solid #1f6fd6;outline-offset:1px}
 .fcat{border-top:1px solid var(--line);padding-top:6px}.fcat h4{margin:0 0 4px;font-size:14px}.fcat h4 small{color:var(--muted);font-weight:400}.fli{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0}.fli.done{opacity:.6}
 .frow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;padding:8px 0;border-top:1px solid var(--line)}.frow.v{display:block}.frow.done{opacity:.6}.frow .edl{flex:1 1 120px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -1299,8 +1300,8 @@ const DLOCS=[{key:'wh1',name:'מחסן 1-'},{key:'big',name:'מכולה גדול
 const DSEED=[
  {id:'w1-mag09',loc:'wh1',type:'status',name:'מזוודת מחסניות 09',note:'של גל'},
  {id:'w1-tv',loc:'wh1',type:'status',name:'טלוויזיה + סטנד',target:'מכולה גדולה'},
- {id:'w1-head',loc:'wh1',type:'qty',name:'מזוודות חיישני ראש',count:3,need:3,note:'לא משויך לאף ניידת'},
- {id:'w1-negev',loc:'wh1',type:'qty',name:'מזוודות נגב 7',count:3,need:3,note:'לא משויך לאף ניידת'},
+ {id:'w1-head',loc:'wh1',type:'cases',kind:'head',n:3,slots:30,name:'מזוודות חיישני ראש',note:'לא משויך לאף ניידת'},
+ {id:'w1-negev',loc:'wh1',type:'cases',kind:'negev',n:3,slots:6,name:'מזוודות נגב 7',note:'לא משויך לאף ניידת'},
  {id:'b-mgmt',loc:'big',type:'detail',name:'ציוד מנהלת'},
  {id:'b-weeks',loc:'big',type:'detail',name:'ציוד לשבועות מתגלגלים'},
  {id:'b-gz-office',loc:'big',type:'status',name:'גזיבו עבודה משרדית'},
@@ -1311,10 +1312,10 @@ const DSEED=[
  {id:'b-reset',loc:'big',type:'qty',name:'איפוסונים ספייר'},
  {id:'b-white',loc:'big',type:'qty',name:'חמסים לבנים'},
  {id:'b-trig',loc:'big',type:'qty',name:'תוספי הדק'},
- {id:'b-head',loc:'big',type:'qty',name:'מזוודות חיישני ראש',count:3,need:3},
- {id:'b-negev',loc:'big',type:'qty',name:'מזוודות נגב 7',count:3,need:3},
- {id:'b-mag',loc:'big',type:'qty',name:'מזוודת מאג',count:1,need:1},
- {id:'b-magnegev',loc:'big',type:'qty',name:'מאג / נגב 7',count:1,need:1},
+ {id:'b-head',loc:'big',type:'cases',kind:'head',n:3,slots:30,name:'מזוודות חיישני ראש'},
+ {id:'b-negev',loc:'big',type:'cases',kind:'negev',n:3,slots:6,name:'מזוודות נגב 7'},
+ {id:'b-mag',loc:'big',type:'cases',kind:'mag',n:1,slots:6,name:'מזוודת מאג'},
+ {id:'b-magnegev',loc:'big',type:'cases',kind:'magnegev',n:1,slots:6,name:'מאג / נגב 7'},
  {id:'s-gren',loc:'small',type:'qty',name:'רימונים'},
  {id:'s-krav',loc:'small',type:'detail',name:'ציוד קרביץ'},
  {id:'s-docs',loc:'small',type:'detail',name:'טפסים ומסמכים'}
@@ -1330,6 +1331,7 @@ function dItemsAll(){
     let lvl;
     if(x.type==='status')lvl=dLvlOf(x.st);
     else if(x.type==='qty')lvl=x.count==null?0:(x.need!=null&&x.count<x.need)?(x.count===0?3:2):1;
+    else if(x.type==='cases'){x.cStats=dCStats(x);const c=x.cStats;lvl=c.caseBad?3:c.bad?2:c.set?1:0}
     else lvl=x.lines.length?Math.max(...x.lines.map(l=>dLvlOf(l.st||'תקין'))):0;
     x.lvl=lvl;return x;
   });
@@ -1341,6 +1343,7 @@ function dWhyItems(its){
     if(x.type==='status'&&x.lvl>1)p.push(x.name+': '+x.st);
     else if(x.type==='qty'&&x.lvl>1)p.push(x.name+': '+x.count+' מתוך '+x.need);
     else if(x.type==='detail'&&x.lvl>1)p.push(x.name+': יש שורות לא תקינות');
+    else if(x.type==='cases'&&x.lvl>1)p.push(x.name+': '+(x.cStats.caseBad?x.cStats.caseBad+' מזוודות תקולות':x.cStats.bad+' עמדות לא תקינות'));
   });
   const pend=its.filter(x=>x.lvl===0).length;
   if(pend)p.push(pend+' פריטים ממתינים להזנה');
@@ -1458,6 +1461,7 @@ function dronePage(c){
 }
 const dChip=(lvl,t)=>fchip(t,lvl===3?'lost':lvl===2?'fault':lvl===1?'ok':'nosn');
 function dRow(x){
+  if(x.type==='cases')return dCasesRow(x);
   const ed=EDIT,i=k=>`data-di="${esc(x.id)}|${k}"`;
   const sel=(opts,val,attr)=>`<select class="ed" ${attr}>${opts.map(o=>`<option value="${esc(o)}"${o===val?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
   const num=(val,attr,ph)=>`<input class="ed" type="number" min="0" style="width:90px" placeholder="${ph||''}" ${attr} data-dt="number" value="${val==null?'':val}">`;
@@ -1481,10 +1485,56 @@ function dRow(x){
 function renderLoc(c){
   const its=dItems(c.key),pend=its.filter(x=>x.lvl===0).length;
   const sum=`<div class="kpis">${kpi('פריטים',its.length,'','בקטגוריה זו','main')}${kpi('תקינים',`<span class="t-ok">${c.ok}</span>`)}${kpi('דורשים טיפול או מעקב',`<span class="${c.fault+c.down?'t-fault':'t-ok'}">${c.fault+c.down}</span>`)}${kpi('ממתינים להזנה',pend)}</div>`;
-  const add=EDIT?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="ed" id="dtype-${c.key}" style="width:auto"><option value="status">פריט עם סטטוס</option><option value="qty">פריט עם כמות</option><option value="detail">פריט עם פירוט</option></select><button type="button" class="btn alt" data-dadd="${c.key}">+ הוסף פריט</button></div>`:'';
+  const add=EDIT?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="ed" id="dtype-${c.key}" style="width:auto"><option value="status">פריט עם סטטוס</option><option value="qty">פריט עם כמות</option><option value="detail">פריט עם פירוט</option><option value="cases">פריט עם מזוודות (פריסת עמדות)</option></select><button type="button" class="btn alt" data-dadd="${c.key}">+ הוסף פריט</button></div>`:'';
   return `<div class="panel full dedit"><div class="ch"><h3>${esc(c.name)}</h3>${c.total?fpillK(dLvlK(c.lvl)):''}<span style="margin-inline-start:auto"><button type="button" class="btn ${EDIT?'':'alt'}" data-act="edit">${EDIT?'סיום עריכה':'עריכה'}</button></span></div>${EDIT?dbBanner():''}${sum}
    <div class="tw"><table><thead><tr><th>פריט</th><th>${EDIT?'סטטוס / כמות':'מצב'}</th><th>${EDIT?'הערה':''}</th></tr></thead><tbody>${its.map(dRow).join('')||'<tr><td colspan="3"><span class="zero">אין פריטים</span></td></tr>'}</tbody></table></div>${add}</div>`;
 }
+/* 1.0.1: פריט מסוג cases = מזוודות עם פריסת עמדות וסטטוס לכל עמדה, כמו באחזקת ניידת. עריכה: לחיצה על עמדה פותחת סטטוס ומספר סידורי. */
+const DPOS=[['','לא הוזן'],['תקין','תקין'],['תקלה','תקול'],['בתיקון','בתיקון'],['מושבת','מושבת'],['עמדה ריקה','חסר · אין דוח אובדן'],['דוח אובדן','חסר · יש דוח אובדן']];
+const DCST=[['','לא הוזן'],['תקינה','תקינה'],['תקולה','תקולה']];
+let DSEL='',DOPEN=new Set();
+const dN=x=>Math.max(1,Number(x.n)||1),dSl=x=>Math.max(1,Number(x.slots)||1);
+function dCStats(x){
+  const n=dN(x),sl=dSl(x),pos=x.pos||{},cst=x.cst||{};let total=n*sl,set=0,ok=0,bad=0,caseBad=0;
+  for(let c=1;c<=n;c++){for(let p=1;p<=sl;p++){const s=(pos[c+':'+p]||{}).s||'';if(s){set++;if(s==='תקין')ok++;else bad++}}if(cst[c]==='תקולה')caseBad++}
+  return {n,sl,total,set,ok,bad,caseBad};
+}
+function dPosSave(id,c,p,patch){
+  const it=dItemsAll().find(x=>x.id===id);if(!it)return;
+  const pos=Object.assign({},it.pos||{}),k=c+':'+p;pos[k]=Object.assign({},pos[k]||{},patch);
+  if(!pos[k].s&&!pos[k].sn)delete pos[k];dSave(id,{pos});
+}
+function dCasesRow(x){
+  const st=x.cStats,ed=EDIT,i=k=>`data-di="${esc(x.id)}|${k}"`;
+  const num=(v,a,w)=>`<input class="ed" type="number" min="1" style="width:${w||80}px" ${a} data-dt="number" value="${v}">`;
+  const sum=st.set===0?dChip(0,'טרם הוזן תוכן'):`<b class="num">${st.ok}</b> / ${st.total} תקינים ${st.bad?dChip(2,st.bad+' לא תקינים'):''}${st.caseBad?dChip(3,st.caseBad+' מזוודות תקולות'):''}`;
+  const head=`<tr><td><b>${ed?`<input class="ed" type="text" ${i('name')} value="${esc(x.name)}">`:esc(x.name)}</b>${x.note&&!ed?`<small style="display:block">${esc(x.note)}</small>`:''}${ed?`<small style="display:block">מזוודות</small>`:''}</td><td>${ed?`<span style="display:flex;gap:6px;align-items:center">${num(st.n,i('n'),70)} מזוודות × ${num(st.sl,i('slots'),70)} עמדות</span>`:`<span class="chip blue">${st.n} מזוודות</span> ${sum}`}</td><td>${ed?`<input class="ed" type="text" ${i('note')} placeholder="הערה" value="${esc(x.note||'')}"><button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button>`:''}</td></tr>`;
+  const cs=x.cst||{},pos=x.pos||{};
+  const cases=Array.from({length:st.n},(_,ci)=>{const c=ci+1;let okc=0,badc=0;
+    const sq=Array.from({length:st.sl},(_,pi)=>{const p=pi+1,e=pos[c+':'+p]||{},s=e.s||'';if(s==='תקין')okc++;else if(s)badc++;
+      const col=s?info(s).c:'nosn',key=`${x.id}|${c}|${p}`,sel=DSEL===key;
+      return `<div class="sq${ed?' dsq':''}" style="${cv(col)}${sel?';outline:2px solid #1f6fd6;outline-offset:1px':''}" ${ed?`data-dsq="${esc(key)}" role="button" tabindex="0"`:''} title="${esc(x.name)} · מזוודה ${c} · עמדה ${p} · ${s?esc(info(s).label):'לא הוזן'}${e.sn?' · '+esc(e.sn):''}">${p}</div>`}).join('');
+    const cc=cs[c]||'',cchip=cc?dChip(cc==='תקולה'?3:1,'מזוודה '+cc):'';
+    let editor='';
+    if(ed&&DSEL.startsWith(x.id+'|'+c+'|')){const p=Number(DSEL.split('|')[2]),e=pos[c+':'+p]||{},a=f=>`data-dpos="${esc(x.id)}|${c}|${p}|${f}"`;
+      editor=`<div class="frow"><label class="edl">עמדה ${p}<select class="ed" ${a('s')}>${DPOS.map(([v,l])=>`<option value="${esc(v)}"${v===(e.s||'')?' selected':''}>${esc(l)}</option>`).join('')}</select></label><label class="edl" style="flex:2 1 140px">מספר סידורי<input class="ed" type="text" ${a('sn')} value="${esc(e.sn||'')}"></label><button type="button" class="btn alt" data-dsqx="1">סגור</button></div>`}
+    return `<div class="case ${cc==='תקולה'?'bad':''}"><div class="h"><div class="tl"><b>מזוודה ${c} (1–${st.sl})</b> ${cchip}</div><div class="meta"><span class="chip soft">תקינים <span class="ltr">${okc}/${st.sl}</span></span>${badc?`<span class="chip soft">לא תקינים ${badc}</span>`:''}${ed?`<select class="ed" style="width:auto" data-dcs="${esc(x.id)}|${c}">${DCST.map(([v,l])=>`<option value="${esc(v)}"${v===cc?' selected':''}>${esc(l)}</option>`).join('')}</select>`:''}</div></div><div class="sqs">${sq}</div>${editor}</div>`;
+  }).join('');
+  const open=DOPEN.has(x.id)||ed;
+  return head+`<tr><td colspan="3" style="padding-top:0"><details data-dopen="${esc(x.id)}"${open?' open':''}><summary style="cursor:pointer;font-weight:700;padding:4px 0">פריסת הערכות והסטטוסים</summary><div class="cases-grid wide">${cases}</div></details></td></tr>`;
+}
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.dopen){if(d.open)DOPEN.add(d.dataset.dopen);else DOPEN.delete(d.dataset.dopen)}},true);
+document.addEventListener('click',e=>{
+  const q=e.target.closest&&e.target.closest('[data-dsq]');
+  if(q){DSEL=DSEL===q.dataset.dsq?'':q.dataset.dsq;route(true);return}
+  if(e.target.closest&&e.target.closest('[data-dsqx]')){DSEL='';route(true)}
+});
+document.addEventListener('change',e=>{
+  const t=e.target.closest&&e.target.closest('[data-dpos]');
+  if(t){const [id,c,p,f]=t.dataset.dpos.split('|');dPosSave(id,Number(c),Number(p),{[f]:t.value});return}
+  const u=e.target.closest&&e.target.closest('[data-dcs]');
+  if(u){const [id,c]=u.dataset.dcs.split('|');const it=dItemsAll().find(x=>x.id===id);if(!it)return;const cst=Object.assign({},it.cst||{});if(u.value)cst[c]=u.value;else delete cst[c];dSave(id,{cst})}
+});
 function dSave(id,patch,base){
   const cur=DEDITS[id]||(DEDITS[id]=Object.assign({},base||{}));Object.assign(cur,patch);route(true);
   if(!DB){DBMSG='שמירה משותפת לא זמינה בתצוגה הזו. השינוי נשמר רק עד לרענון הדף.';route(true);return}
@@ -1500,7 +1550,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   const g=k=>e.target.closest&&e.target.closest('['+k+']');
   let b;
-  if(b=g('data-dadd')){const loc=b.dataset.dadd,type=document.getElementById('dtype-'+loc).value;dSave('c'+Date.now().toString(36),{name:'פריט חדש'},{loc,type,st:'תקין'});return}
+  if(b=g('data-dadd')){const loc=b.dataset.dadd,type=document.getElementById('dtype-'+loc).value;dSave('c'+Date.now().toString(36),{name:'פריט חדש'},Object.assign({loc,type,st:'תקין'},type==='cases'?{n:1,slots:30}:{}));return}
   if(b=g('data-ddel')){dSave(b.dataset.ddel,{deleted:true});return}
   if(b=g('data-dladd')){dLines(b.dataset.dladd,l=>l.push({id:'l'+Date.now().toString(36),text:'',qty:null,st:'תקין'}));return}
   if(b=g('data-dldel')){const [id,lid]=b.dataset.dldel.split('|');dLines(id,l=>{const i=l.findIndex(x=>x.id===lid);if(i>=0)l.splice(i,1)});return}
