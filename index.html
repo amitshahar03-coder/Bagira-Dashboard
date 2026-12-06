@@ -678,72 +678,89 @@ function sortMs(ms,mode){const a=[...ms];
   return a}
 /* 1.0.1: טלפונים וטאבלטים בכל ניידת: 2 טלפונים (IFA 1-14) וטאבלט אחד. לכל מכשיר סטטוס, מספר IFA (או שם טאבלט), גרסה ושרת (מגנט / גיופרינג).
    ההזנות נשמרות במסמך maintEdits/{ניידת} בשדה dev, לצד שאר עריכות האחזקה. */
-const GEO_UNUSABLE=true; // גיופרינג כרגע לא שמיש. אם זה משתנה, מחליפים ל-false
-const DEVKEYS=[['p1','טלפון 1'],['p2','טלפון 2'],['t1','טאבלט']];
-const DEVST=[['','לא הוזן'],['תקין','תקין'],['בטיפול','בטיפול'],['חסר','חסר']];
+const GEO_UNUSABLE=true; // שרת גיופרינג: כרגע אי אפשר להשתמש במכשיר. אם זה משתנה, מחליפים ל-false
+const DEVKEYS=[['p1','IFA'],['p2','IFA'],['t1','טאבלט']];
+const DEVST=[['','לא הוזן'],['תקין','תקין'],['בטיפול','בטיפול'],['חסר','לא נמצא']];
 const DEVSRV=[['','לא הוזן'],['מגנט','מגנט'],['גיופרינג','גיופרינג']];
+/* ברירת מחדל: 14 מכשירי IFA (ניידת N מקבלת 2N-1 ו-2N, ניידות 01-07) ו-6 טאבלטים (ניידות 01-06). לניידת 08 אין מכשירים, ולניידת 07 אין טאבלט. */
 function devSeed(id,k){const n=parseInt(id,10);
-  if(!(n>=1&&n<=8))return {};
-  if(k==='t1')return {tab:'טאבלט '+n,st:'תקין',ver:'3.0.12',srv:'מגנט'};
-  if(n===8)return {};
+  if(!(n>=1&&n<=7))return {};
+  if(k==='t1')return n<=6?{tab:'טאבלט '+n,st:'תקין',ver:'3.0.12',srv:'מגנט'}:{};
   const ifa=k==='p1'?2*n-1:2*n;
   if(ifa===3)return {ifa,st:'חסר'}; // IFA 3 לא נמצא
   const d={ifa,st:'תקין',ver:'3.0.12',srv:n===1?'גיופרינג':'מגנט'};
   if(ifa===4||ifa===9||ifa===10)d.ver='3.0.11';
   return d;
 }
-function devGet(id,k){
-  const e=((MEDITS[id]||{}).dev||{})[k]||{},b=devSeed(id,k),d={ifa:b.ifa||null,tab:b.tab||'',st:b.st||'',ver:b.ver||'',srv:b.srv||''};
-  Object.assign(d,e);
+function devRaw(id,k){
+  const e=((MEDITS[id]||{}).dev||{})[k]||{},b=devSeed(id,k);
+  const d={ifa:b.ifa||null,tab:b.tab||'',st:b.st||'',ver:b.ver||'',srv:b.srv||''};Object.assign(d,e);
+  d.exists=Object.keys(b).length>0||!!(e.ifa||e.tab||e.st||e.ver||e.srv);
+  d.name=k==='t1'?(d.tab||'טאבלט'):(d.ifa?'IFA '+d.ifa:'IFA ללא מספר');
   d.unusable=d.srv==='גיופרינג'&&GEO_UNUSABLE;
-  d.lvl=d.unusable||d.st==='חסר'?3:d.st==='בטיפול'?2:d.st==='תקין'?1:0;
+  return d;
+}
+const verCmp=(a,b)=>{const p=String(a).split('.').map(Number),q=String(b).split('.').map(Number);for(let i=0;i<Math.max(p.length,q.length);i++){const d=(p[i]||0)-(q[i]||0);if(d)return d}return 0};
+function devLatestVer(){let best='';DATA.filter(m=>!isEm(m)).forEach(m=>DEVKEYS.forEach(([k])=>{const d=devRaw(m.id,k);if(d.exists&&d.ver&&(!best||verCmp(d.ver,best)>0))best=d.ver}));return best}
+function devGet(id,k,latest){
+  const d=devRaw(id,k);if(latest===undefined)latest=devLatestVer();
+  d.outdated=!!(d.ver&&latest&&verCmp(d.ver,latest)<0);
+  if(d.st==='חסר'){d.lvl=3;d.label='לא נמצא'}
+  else if(d.unusable){d.lvl=3;d.label='לא שמיש (גיופרינג)'}
+  else if(d.st==='בטיפול'){d.lvl=2;d.label='בטיפול'}
+  else if(d.outdated){d.lvl=2;d.label='דורש עדכון גרסה'}
+  else if(d.st==='תקין'){d.lvl=1;d.label='תקין'}
+  else{d.lvl=0;d.label='לא הוזן'}
   return d;
 }
 const devOn=ms=>ms.filter(m=>!isEm(m));
-function devList(m){return DEVKEYS.map(([k,n])=>({k,n,...devGet(m.id,k)}))}
+function devList(m,all){const lt=devLatestVer();return DEVKEYS.map(([k,n])=>({k,n,...devGet(m.id,k,lt)})).filter(x=>all||x.exists)}
 function devCell(m){
   if(isEm(m))return '<td><span class="zero">—</span></td>';
-  const L=devList(m),ok=L.filter(x=>x.lvl===1).length,un=L.filter(x=>x.unusable).length;
-  const vc={};L.forEach(x=>{if(x.ver)vc[x.ver]=(vc[x.ver]||0)+1});
-  const vers=Object.entries(vc).map(([v,c])=>`${esc(v)} ×${c}`).join(' · ');
-  return `<td class="${un?'l3':L.some(x=>x.lvl===2||x.lvl===3)?'l2':''}">${fmt(ok,L.length)}${vers?`<small>${vers}</small>`:''}${un?`<small class="t-lost">גיופרינג, לא שמיש: ${un}</small>`:''}</td>`;
+  const L=devList(m);if(!L.length)return '<td><span class="zero">—</span></td>';
+  const ok=L.filter(x=>x.lvl===1).length,un=L.filter(x=>x.unusable).length,old=L.filter(x=>x.outdated).length;
+  return `<td class="${un?'l3':L.some(x=>x.lvl>=2)?'l2':''}">${fmt(ok,L.length)}${old?`<small>דורשים עדכון: ${old}</small>`:''}${un?`<small class="t-lost">לא שמישים: ${un}</small>`:''}</td>`;
 }
 function devFoot(list){
-  const L=devOn(list).flatMap(devList);return `<td class="ltr" style="display:table-cell">${L.filter(x=>x.lvl===1).length} / ${L.length}</td>`;
-}
-function devSummary(ms){
-  const L=devOn(ms).flatMap(m=>devList(m).map(x=>({...x,id:m.id})));
-  if(!L.length)return '';
-  const cnt=f=>{const o={};L.forEach(x=>{const k=f(x);o[k]=(o[k]||0)+1});return o};
-  const vers=cnt(x=>x.ver||'לא הוזנה'),srv=cnt(x=>x.srv||'לא הוזן');
-  const chips=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`<span class="chip soft">${esc(k)}: <b class="num">${c}</b></span>`).join(' ');
-  const un=L.filter(x=>x.unusable);
-  const ifas={};L.forEach(x=>{if(x.ifa)(ifas[x.ifa]=ifas[x.ifa]||[]).push(x.id)});
-  const dup=Object.entries(ifas).filter(([,v])=>v.length>1);
-  return `<div class="panel"><h3>טלפונים וטאבלטים: גרסאות ושרת</h3>
-   <p class="hint" style="margin:0">לפי גרסה: ${chips(vers)}</p>
-   <p class="hint" style="margin:0">מעודכן לשרת: ${chips(srv)}</p>
-   ${un.length?`<p class="t-lost" style="margin:0"><b>לא שמישים (גיופרינג):</b> ${un.map(x=>`ניידת ${esc(x.id)} ${esc(x.n)}`).join(', ')}.</p>`:''}
-   ${dup.length?`<p class="t-fault" style="margin:0"><b>מספר IFA כפול:</b> ${dup.map(([i,v])=>`IFA ${i} (ניידות ${v.join(', ')})`).join(' · ')}.</p>`:''}</div>`;
+  const L=devOn(list).flatMap(m=>devList(m));return `<td class="ltr" style="display:table-cell">${L.filter(x=>x.lvl===1).length} / ${L.length}</td>`;
 }
 const devChip=(lvl,t)=>fchip(t,lvl===3?'lost':lvl===2?'fault':lvl===1?'ok':'nosn');
+function devSection(ms){
+  const lt=devLatestVer(),vs=devOn(ms).map(m=>({m,L:devList(m)})).filter(x=>x.L.length);
+  if(!vs.length)return '';
+  const all=vs.flatMap(x=>x.L.map(d=>({...d,id:x.m.id})));
+  const ph=all.filter(d=>d.k!=='t1'),tb=all.filter(d=>d.k==='t1');
+  const nm=l=>l.map(d=>d.name).join(', ')||'—';
+  const kp=kpi('IFA',ph.length,'','בכלל הניידות','main')+kpi('טאבלטים',tb.length)+kpi('תקינים לשימוש',`<span class="t-ok">${all.filter(d=>d.lvl===1).length}</span>`,'/ '+all.length)+kpi('דורשים עדכון',`<span class="${all.some(d=>d.outdated)?'t-fault':'t-ok'}">${all.filter(d=>d.outdated).length}</span>`,'',lt?'הגרסה האחרונה: '+lt:'')+kpi('לא שמישים',`<span class="${all.some(d=>d.unusable)?'t-lost':'t-ok'}">${all.filter(d=>d.unusable).length}</span>`,'','שרת גיופרינג');
+  const todo=[['דורשים עדכון גרסה',all.filter(d=>d.outdated)],['לא שמישים (שרת גיופרינג)',all.filter(d=>d.unusable)],['לא נמצאו',all.filter(d=>d.st==='חסר')]].filter(x=>x[1].length);
+  const todoHtml=todo.length?`<div class="panel"><h3>את מי צריך לעדכן ולטפל</h3>${todo.map(([h,l])=>`<p style="margin:0"><b>${h}:</b> ${l.map(d=>`${esc(d.name)} <span class="hint">(ניידת ${esc(d.id)})</span>`).join(', ')}</p>`).join('')}</div>`:'<div class="panel"><p class="t-ok" style="margin:0;font-weight:500">כל המכשירים תקינים ומעודכנים.</p></div>';
+  const cards=vs.map(({m,L})=>{
+    const worst=Math.max(...L.map(d=>d.lvl));
+    const np=L.filter(d=>d.k!=='t1').length,nt=L.filter(d=>d.k==='t1').length;
+    const dev=d=>`<div class="panel" style="gap:4px"><div class="ch"><h3>${esc(d.name)}</h3>${devChip(d.lvl,d.label)}</div><div class="fli"><span class="lbl">גרסה</span>${d.ver?`<b class="num">${esc(d.ver)}</b>`:'<span class="zero">לא הוזנה</span>'}</div><div class="fli"><span class="lbl">שרת</span>${d.srv?devChip(d.unusable?3:1,d.srv):devChip(0,'לא הוזן')}</div></div>`;
+    return `<div class="panel full"><div class="ch"><span>${mbadge(m.id)}</span><span class="hint" style="margin:0">${np} IFA${nt?` · ${nt} טאבלט`:' · ללא טאבלט'}</span>${devChip(worst,['','תקין','דורש טיפול או עדכון','דורש טיפול'][worst]||'לא הוזן')}</div><div class="grid3">${L.map(dev).join('')}</div></div>`;
+  }).join('');
+  return `<section class="sec"><h2>טלפונים / טאבלטים</h2>
+   <p class="hint">המכשירים שבהחזקת כל ניידת: ה-IFA והטאבלטים, הגרסה והשרת של כל אחד. שרת מגנט: שמיש. שרת גיופרינג: כרגע אי אפשר להשתמש במכשיר. מכשיר שלא בגרסה האחרונה מסומן כדורש עדכון. העריכה בדף הניידת, בלחיצה על "עריכת סטטוסים".</p>
+   <section class="kpis">${kp}</section>${todoHtml}<div style="display:flex;flex-direction:column;gap:12px">${cards}</div></section>`;
+}
 function devPanel(m){
   if(isEm(m))return '';
   const sel=(opts,val,a)=>`<select class="ed" ${a}>${opts.map(([v,l])=>`<option value="${esc(v)}"${v===val?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
-  const cards=devList(m).map(x=>{const a=f=>`data-dv="${esc(m.id)}|${x.k}|${f}"`;
-    const title=x.k==='t1'?esc(x.tab||x.n):(x.ifa?'IFA '+x.ifa:'ללא IFA');
+  const L=devList(m,MEDIT);
+  if(!L.length)return `<section class="sec"><div class="sh"><h2>טלפונים / טאבלטים</h2></div><p class="hint">בניידת ${esc(m.id)} אין טלפונים או טאבלטים.</p></section>`;
+  const cards=L.map(x=>{const a=f=>`data-dv="${esc(m.id)}|${x.k}|${f}"`;
     if(MEDIT){
       const ifaOpts=[['','ללא']].concat(Array.from({length:14},(_,i)=>[String(i+1),'IFA '+(i+1)]));
-      return `<div class="panel"><h3>${esc(x.n)}</h3>
+      return `<div class="panel"><h3>${x.k==='t1'?'טאבלט':'טלפון'}${x.exists?'':' (לא קיים בניידת)'}</h3>
        ${x.k==='t1'?`<label class="edl">שם הטאבלט<input class="ed" type="text" ${a('tab')} value="${esc(x.tab)}"></label>`:`<label class="edl">מספר IFA${sel(ifaOpts,x.ifa?String(x.ifa):'',a('ifa'))}</label>`}
        <label class="edl">סטטוס${sel(DEVST,x.st,a('st'))}</label>
-       <label class="edl">גרסה<input class="ed" type="text" ${a('ver')} placeholder="לדוגמה 3.0.11" value="${esc(x.ver)}"></label>
-       <label class="edl">מעודכן לשרת${sel(DEVSRV,x.srv,a('srv'))}</label></div>`;
+       <label class="edl">גרסה<input class="ed" type="text" ${a('ver')} placeholder="לדוגמה 3.0.12" value="${esc(x.ver)}"></label>
+       <label class="edl">שרת${sel(DEVSRV,x.srv,a('srv'))}</label></div>`;
     }
-    const row=(l,v)=>`<div class="fli"><span class="lbl">${l}</span>${v}</div>`;
-    return `<div class="panel"><h3>${title}</h3>${row('סטטוס',devChip(x.lvl===3&&!x.unusable?3:x.st==='חסר'?3:x.st==='בטיפול'?2:x.st==='תקין'?1:0,x.st||'לא הוזן'))}${row('גרסה',x.ver?`<b class="num">${esc(x.ver)}</b>`:'<span class="zero">לא הוזנה</span>')}${row('שרת',x.srv?devChip(x.unusable?3:1,x.unusable?x.srv+' (לא שמיש)':x.srv):devChip(0,'לא הוזן'))}</div>`;
+    return `<div class="panel" style="gap:4px"><div class="ch"><h3>${esc(x.name)}</h3>${devChip(x.lvl,x.label)}</div><div class="fli"><span class="lbl">גרסה</span>${x.ver?`<b class="num">${esc(x.ver)}</b>`:'<span class="zero">לא הוזנה</span>'}</div><div class="fli"><span class="lbl">שרת</span>${x.srv?devChip(x.unusable?3:1,x.srv):devChip(0,'לא הוזן')}</div></div>`;
   }).join('');
-  return `<section class="sec"><div class="sh"><h2>טלפונים וטאבלטים</h2></div><p class="hint">אמורים להיות בניידת 2 טלפונים וטאבלט. לחצו "עריכת סטטוסים" כדי להזין סטטוס, מספר IFA, גרסה ושרת.</p><div class="grid3">${cards}</div></section>`;
+  return `<section class="sec"><div class="sh"><h2>טלפונים / טאבלטים</h2></div><div class="grid3">${cards}</div></section>`;
 }
 document.addEventListener('change',e=>{
   const t=e.target.closest&&e.target.closest('[data-dv]');if(!t)return;
@@ -862,12 +879,13 @@ function renderMacro(ms){
   <section class="sec"><h2>דירוג ניידות ותעדוף תיקון</h2>${rankPanels(ms)}</section>
   <section class="sec"><h2>טבלת סיכום מלאי ארגוני — כלל הניידות</h2>
     <div class="sortbar"><span>מיון:</span>${sb('ready','הכי הרבה ערכות תקינות')}${sb('gap','הכי הרבה חוסר')}${sb('id','לפי מספר ניידת')}</div>
-    <p class="hint">הרכיב המגביל בכל ניידת מסומן בצהוב. לחיצה על ניידת פותחת את מבט המיקרו שלה, עם פריסת המזוודות.</p>${macroTable(ms)}${devSummary(ms)}</section>
+    <p class="hint">הרכיב המגביל בכל ניידת מסומן בצהוב. לחיצה על ניידת פותחת את מבט המיקרו שלה, עם פריסת המזוודות.</p>${macroTable(ms)}</section>
   <section class="sec"><h2>מד מוכנות לכל ניידת</h2>
     <p class="hint">המד מציג ערכות רובאי תקינות מתוך התקן. מתחתיו מפורט כל רכיב לפי סטטוס. הקווים הקטנים על המד הם סף הצהוב (79%) וסף הירוק (88%).</p>
     <div class="grid">${ms.map(card).join('')}</div></section>
   <section class="sec"><h2>מה חסר להשלמת התקן</h2>
-    <p class="hint">הניידות ממוינות לפי החוסר, מהגדול לקטן. כל מספר הוא כמה רכיבים תקינים צריך להוסיף כדי שהניידת תגיע לתקן מלא. מתחת למספר מופיעה הסיבה לחוסר.</p>${needTable(ms)}</section>`;
+    <p class="hint">הניידות ממוינות לפי החוסר, מהגדול לקטן. כל מספר הוא כמה רכיבים תקינים צריך להוסיף כדי שהניידת תגיע לתקן מלא. מתחת למספר מופיעה הסיבה לחוסר.</p>${needTable(ms)}</section>
+  ${devSection(ms)}`;
 }
 
 /* ---------- micro ---------- */
