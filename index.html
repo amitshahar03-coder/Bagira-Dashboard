@@ -731,7 +731,7 @@ function devPanel(m){
   if(isEm(m))return '';
   const sel=(opts,val,a)=>`<select class="ed" ${a}>${opts.map(([v,l])=>`<option value="${esc(v)}"${v===val?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
   const cards=devList(m).map(x=>{const a=f=>`data-dv="${esc(m.id)}|${x.k}|${f}"`;
-    const title=x.k==='t1'?esc(x.tab||x.n):`${esc(x.n)} · ${x.ifa?'IFA '+x.ifa:'ללא IFA'}`;
+    const title=x.k==='t1'?esc(x.tab||x.n):(x.ifa?'IFA '+x.ifa:'ללא IFA');
     if(MEDIT){
       const ifaOpts=[['','ללא']].concat(Array.from({length:14},(_,i)=>[String(i+1),'IFA '+(i+1)]));
       return `<div class="panel"><h3>${esc(x.n)}</h3>
@@ -740,7 +740,8 @@ function devPanel(m){
        <label class="edl">גרסה<input class="ed" type="text" ${a('ver')} placeholder="לדוגמה 3.0.11" value="${esc(x.ver)}"></label>
        <label class="edl">מעודכן לשרת${sel(DEVSRV,x.srv,a('srv'))}</label></div>`;
     }
-    return `<div class="panel"><h3>${title}</h3><div class="meta">${devChip(x.lvl,x.unusable?'לא שמיש':x.st||'לא הוזן')}<span class="chip soft">${x.ver?'גרסה '+esc(x.ver):'גרסה לא הוזנה'}</span><span class="chip soft">${x.srv?'שרת: '+esc(x.srv):'שרת לא הוזן'}</span></div>${x.unusable?'<p class="t-lost" style="margin:0">מעודכן לשרת גיופרינג, כרגע לא שמיש.</p>':''}</div>`;
+    const row=(l,v)=>`<div class="fli"><span class="lbl">${l}</span>${v}</div>`;
+    return `<div class="panel"><h3>${title}</h3>${row('סטטוס',devChip(x.lvl===3&&!x.unusable?3:x.st==='חסר'?3:x.st==='בטיפול'?2:x.st==='תקין'?1:0,x.st||'לא הוזן'))}${row('גרסה',x.ver?`<b class="num">${esc(x.ver)}</b>`:'<span class="zero">לא הוזנה</span>')}${row('שרת',x.srv?devChip(x.unusable?3:1,x.unusable?x.srv+' (לא שמיש)':x.srv):devChip(0,'לא הוזן'))}</div>`;
   }).join('');
   return `<section class="sec"><div class="sh"><h2>טלפונים וטאבלטים</h2></div><p class="hint">אמורים להיות בניידת 2 טלפונים וטאבלט. לחצו "עריכת סטטוסים" כדי להזין סטטוס, מספר IFA, גרסה ושרת.</p><div class="grid3">${cards}</div></section>`;
 }
