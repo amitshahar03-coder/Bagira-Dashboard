@@ -431,7 +431,6 @@ a.dcard:hover{border-color:var(--accent)}
   <header>
     <div>
       <h1>דשבורד מחלקתי</h1>
-      <p class="sub" id="src"></p>
     </div>
     <div class="tools">
       <span id="msg" role="status"></span>
@@ -1422,8 +1421,6 @@ function route(keep){
   const lg=(view==='home'||view==='fleet'||view==='dept'||view==='drones'||view==='dpilot')?lvLegend:(view==='maint'||view==='mmicro')?legend(DATA):SCOPE==='fleet'?lvLegend:SCOPE==='maint'?legend(DATA):lvLegend+'<span class="lbl">|</span>'+legend(DATA);
   $('#legend').innerHTML=lg;
   $('#mleg').innerHTML='<span class="lbl">הניידת שלי:</span>'+ids.map(x=>mbadge(x,{short:true,href:'#v'+x})).join('');
-  const parts=[];if(SD())parts.push('ציוד מחלקתי: הוזן ידנית');if(SR())parts.push('רחפנים: נשמר בדשבורד');if(SF())parts.push('רכבים: <bdi dir="ltr">'+esc(SRC_F)+'</bdi>');if(SM())parts.push('אחזקה: <bdi dir="ltr">'+esc(SRC_M)+'</bdi>');
-  $('#src').innerHTML='נכון ל־'+fd(new Date())+' · '+parts.join(' · ');
   if(!keep)window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',()=>route());
