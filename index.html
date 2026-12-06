@@ -995,7 +995,7 @@ const fd=d=>d?d.toLocaleDateString('he-IL'):'—';
 const LV={ok:1,warn:2,crit:3};
 const LKEY=['','ok','warn','crit'];
 const FPILL={ok:['●','תקין'],warn:['▲','דורש מעקב'],crit:['■','דורש טיפול']};
-const fpillK=k=>`<span class="pill ${k}">${FPILL[k][0]} ${FPILL[k][1]}</span>`;
+const fpillK=(k,tip)=>`<span class="pill ${k}"${tip?` data-tip="${esc(tip)}" tabindex="0"`:''}>${FPILL[k][0]} ${FPILL[k][1]}</span>`;
 const fchip=(t,c)=>`<span class="chip" style="--c:var(--s-${c});--on:var(--on-${c})">${esc(t)}</span>`;
 const lvChip=(l,t)=>fchip(t,['nosn','ok','fault','lost'][l]);
 const INST_OPEN=['חסר','צריך לקבוע תור','בטיפול'];const isOpenInst=s=>INST_OPEN.includes(s);
@@ -1074,7 +1074,7 @@ function calcFleet(v){
   v.eqChecked=v.eq.filter(x=>x.val).length;
   v.eqLvl=v.eqIssues>0?2:v.eqChecked===0?0:1;
   const red=v.down||v.svcLvl===3||v.testLvl===3;
-  const yel=v.svcLvl===0||v.svcLvl===2||v.testLvl===0||v.testLvl===2||v.faultOpen||v.eqLvl===2||v.updLvl===3;
+  const yel=v.svcLvl===0||v.svcLvl===2||v.testLvl===0||v.testLvl===2||v.faultOpen||v.updLvl===3;
   v.lvl=red?3:yel?2:1;v.alert=LKEY[v.lvl];
   const w=[];
   if(v.down)w.push('מושבתת');
@@ -1085,7 +1085,6 @@ function calcFleet(v){
   else if(v.testLvl===2)w.push('טסט בעוד '+v.testDays+' ימים');
   else if(v.testLvl===0)w.push('חסר תאריך טסט');
   if(v.faultOpen){const n=v.faults.filter(f=>f.st!=='סגור').length;w.push((n>1?n+' תקלות פתוחות: ':'תקלה פתוחה: ')+v.fault)}
-  if(v.eqLvl===2)w.push(v.eqIssues+' פריטי ציוד חסרים / לא תקינים');
   if(v.updLvl===3)w.push('עדכון ק״מ באיחור של '+(-v.updLeft)+' ימים');
   v.why=w.length?w.join(' · '):'אין חריגות';
 }
@@ -1723,7 +1722,7 @@ function homeTable(ids){
   const th=t=>`<th>${t}</th>`;
   const rows=list.map(id=>{
     const v=FLEET.find(x=>x.id===id),m=DATA.find(x=>x.id===id),k=LKEY[overall(id)];
-    const fcell=!sf?'':v?`<td class="l${v.lvl}">${fpillK(v.alert)}</td><td class="why">${esc(v.why)}</td>`:`<td colspan="2"><span class="zero">אין נתוני רכב</span></td>`;
+    const fcell=!sf?'':v?`<td class="l${v.lvl}">${fpillK(v.alert,v.lvl>1?v.why:'')}</td><td class="why">${esc(v.why)}</td>`:`<td colspan="2"><span class="zero">אין נתוני רכב</span></td>`;
     const mcell=!sm?'':m?`<td class="l${LV[m.alert]}"><b class="num">${m.ready}</b> / ${m.cap}<small>${m.cap>m.ready?'מגביל: '+esc(m.limit.join(', ')):'בתקן מלא'}</small></td><td class="${m.badCases?'l'+(m.caseLvl==='crit'?3:2):''}">${m.cases?fmt(m.cases-m.badCases,m.cases):'<span class="zero">—</span>'}${m.badCases?`<small>${esc(badList(m))}</small>`:''}</td>`:`<td colspan="2"><span class="zero">אין נתוני אחזקה</span></td>`;
     return `<tr><td>${mbadge(id,{href:'#v'+id})}${m&&isEm(m)?'<span class="tag">מחסן</span>':v?`<span class="tag">${esc(v.type)}</span>`:''}</td><td>${fpillK(k)}</td>${fcell}${mcell}</tr>`;
   }).join('');
@@ -1783,7 +1782,7 @@ function renderVehicle(id){
   const v=FLEET.find(x=>x.id===id),m=DATA.find(x=>x.id===id);
   const sf=SF(),sm=SM();
   if(!((sf&&v)||(sm&&m)))return `<div><a class="back" href="#home">← חזרה לדף הבית</a></div><div class="panel"><h3>לא נמצאו נתונים לניידת ${esc(id)}</h3><p class="hint" style="margin:0">בדוק שהניידת מופיעה בקובץ, </p></div>`;
-  const pills=(sf&&v?`<span class="lbl">רכב</span>${fpillK(v.alert)}`:'')+(sm&&m?`<span class="lbl">אחזקה</span>${pill(m)}`:'');
+  const pills=(sf&&v?`<span class="lbl">רכב</span>${fpillK(v.alert,v.lvl>1?v.why:'')}${v.lvl>1?`<span class="hint" style="margin:0">סיבה: ${esc(v.why)}</span>`:''}`:'')+(sm&&m?`<span class="lbl">אחזקה</span>${pill(m)}`:'');
   let h=`<div><a class="back" href="#home">← חזרה לדף הבית</a></div>
    <div class="ch" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${mbadge(id,{big:true,link:false})}${v?`<span class="tag" style="font-size:14px">${esc(v.type)}</span>`:''}${m&&isEm(m)?'<span class="tag" style="font-size:14px">מחסן</span>':''}${pills}</div>`;
   if(sf)h+=v?fleetVehicle(v):`<section class="sec"><div class="sh"><h2>רכב</h2></div><p class="hint">אין נתוני רכב לניידת ${esc(id)} בקובץ הרכבים.</p></section>`;
