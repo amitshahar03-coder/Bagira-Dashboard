@@ -578,10 +578,23 @@ function gauge(m){
   const col=m.lvl==='ok'?'var(--s-ok)':`var(--${m.lvl})`;
   const tick=(p,len)=>{const t=Math.PI*(1-p);const x1=100+71*Math.cos(t),y1=100-71*Math.sin(t),x2=100+(80+len)*Math.cos(t),y2=100-(80+len)*Math.sin(t);return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--muted)" stroke-width="1.5"/>`};
   const fill=f>0?`<path d="M20 100 A80 80 0 0 1 ${arc(f)}" fill="none" stroke="${col}" stroke-width="14"/>`:'';
-  return `<div class="gauge"><svg viewBox="0 0 200 112" role="img" aria-label="ניידת ${m.id}: ${m.ready} מתוך ${m.cap} ערכות רובאי תקינות">
+  return `<div class="gauge"><svg viewBox="0 0 200 112" role="img" aria-label="${m.label||'ניידת '+m.id}: ${m.ready} מתוך ${m.cap} ערכות רובאי תקינות">
     <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--track)" stroke-width="14"/>${fill}${tick(0.79,6)}${tick(0.88,6)}
     <text x="20" y="111" font-size="9" fill="var(--muted)" text-anchor="middle">0</text><text x="180" y="111" font-size="9" fill="var(--muted)" text-anchor="middle">${m.cap}</text></svg>
     <div class="c"><span class="big num">${m.ready}</span><span class="of">מתוך ${m.cap} ערכות רובאי</span></div></div>`;
+}
+/* 1.0.1: מבט מקרו בדף הבית: מד כולל לכל ניידות 01-08 ודירוג מהתקינה ביותר לפחות תקינה */
+function homeMacro(){
+  const reg=DATA.filter(m=>!isEm(m)),em=DATA.filter(isEm);
+  if(!reg.length)return '';
+  const ready=reg.reduce((t,m)=>t+m.ready,0),cap=reg.reduce((t,m)=>t+m.cap,0),p=cap?ready/cap:0;
+  const tot={id:'all',label:'כלל הניידות',ready,cap,lvl:p>=0.88?'ok':p>=0.79?'warn':'crit'};
+  const comps=COMP.map(([k,n,pl])=>{const o=reg.reduce((t,m)=>t+okOf(m.cnt[k]),0),c=reg.reduce((t,m)=>t+m.cap,0);return `<span class="chip soft">${pl}: <span class="ltr"><b>${o}</b> / ${c}</span></span>`}).join('');
+  const rows=sortMs(reg,'ready').map((m,i)=>`<li data-pop="${m.id}" data-pm="ready" tabindex="0"><span class="n1">${i+1}</span>${mbadge(m.id)}<div class="bw"><div class="bt"><i style="width:${(m.ready/m.cap*100).toFixed(1)}%;background:var(--s-ok)"></i><i class="gp" style="width:${(gapOf(m)/m.cap*100).toFixed(1)}%"></i></div><div class="tx"><span><b class="num">${m.ready}</b> / ${m.cap} ערכות</span><span class="num">${Math.round(m.ready/m.cap*100)}%</span></div></div></li>`).join('');
+  const emTxt=em.map(m=>`${mbadge(m.id,{short:true})} <b class="num">${m.ready}</b> / ${m.cap} ערכות`).join(' · ');
+  return `<section class="sec"><h2>מוכנות ערכות רובאי: כלל הניידות 01-08</h2>
+  <div class="panel" style="text-align:center">${gauge(tot)}<p style="margin:10px 0 6px;font-weight:600"><span class="num">${Math.round(p*100)}%</span> מהתקן · ${reg.length} ניידות</p><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${comps}</div>${emTxt?`<p class="hint" style="margin:10px 0 0">ניידת חירום (לא נכללת במד): ${emTxt}</p>`:''}</div>
+  <div class="panel"><h3>הניידות לפי מוכנות: מהתקינה ביותר לפחות תקינה</h3><p class="hint" style="margin:0">הקווים האדומים בסוף הפס הם מה שחסר עד התקן. לחיצה על ניידת פותחת את הפרטים שלה.</p><ol class="rl" style="padding:0">${rows}</ol></div></section>`;
 }
 const PILL={ok:['●','תקין'],warn:['▲','בהתראה'],crit:['■','התראה אדומה']};
 const pill=m=>`<span class="pill ${m.alert}" data-tip="רובאי: ${m.ready}/${m.cap} · מזוודות תקולות: ${m.badCases}">${PILL[m.alert][0]} ${PILL[m.alert][1]}</span>`;
@@ -1335,11 +1348,12 @@ function renderHome(ids){
   const row=(name,unit,main,ok,warn,crit,href)=>{const l=crit?3:warn?2:1;rows.push(`<tr><td><b>${name}</b><small>${unit}</small></td><td>${fpillK(LKEY[l])}</td><td>${main}</td><td class="num">${crit?`<span class="t-lost">${crit}</span>`:'<span class="zero">0</span>'}</td><td class="num">${warn?`<span class="t-fault">${warn}</span>`:'<span class="zero">0</span>'}</td><td class="num"><span class="t-ok">${ok}</span></td><td><a class="back" href="${href}">פירוט ←</a></td></tr>`)};
   if(ids.length){k+=kpi('ניידות תקינות',c(1),'/ '+ids.length,c(3)+' דורשות טיפול · '+c(2)+' דורשות מעקב','main');row('ניידות (סטטוס כולל)','ניידות',fmt(c(1),ids.length),c(1),c(2),c(3),'#home')}
   if(fs.length){const up=fs.filter(v=>!v.down).length;k+=kpi('רכבים כשירים',up,'/ '+fs.length,fs.filter(v=>v.down).length+' מושבתות');row('רכבים','רכבים',fmt(up,fs.length)+'<small>כשירים</small>',fs.filter(v=>v.lvl===1).length,fs.filter(v=>v.lvl===2).length,fs.filter(v=>v.lvl===3).length,'#fleet')}
-  if(ms.length){const cs=sum(m=>m.cases);k+=kpi('ערכות רובאי תקינות',sum(m=>m.ready),'/ '+sum(m=>m.cap),cs?'מזוודות תקינות: '+(cs-sum(m=>m.badCases))+' / '+cs:'');row('אחזקה (מגנט)','ניידות',fmt(sum(m=>m.ready),sum(m=>m.cap))+'<small>ערכות רובאי תקינות</small>',ms.filter(m=>m.alert==='ok').length,ms.filter(m=>m.alert==='warn').length,ms.filter(m=>m.alert==='crit').length,'#maint')}
+  if(ms.length){const cs=sum(m=>m.cases),rg=ms.filter(m=>!isEm(m)),rr=rg.reduce((t,m)=>t+m.ready,0),rc=rg.reduce((t,m)=>t+m.cap,0);k+=kpi('ערכות רובאי תקינות (01-08)',rr,'/ '+rc,cs?'מזוודות תקינות: '+(cs-sum(m=>m.badCases))+' / '+cs:'');row('אחזקה (מגנט)','ניידות',fmt(rr,rc)+'<small>ערכות רובאי תקינות</small>',ms.filter(m=>m.alert==='ok').length,ms.filter(m=>m.alert==='warn').length,ms.filter(m=>m.alert==='crit').length,'#maint')}
   if(SD()){DEPT.forEach(calcDept);const fl=DEPT.filter(x=>x.total),tot=fl.reduce((t,x)=>t+x.total,0),okn=fl.reduce((t,x)=>t+x.ok,0);k+=kpi('ציוד מחלקתי תקין',okn,'/ '+tot,fl.filter(x=>x.lvl>1).length+' קטגוריות דורשות מעקב או טיפול');row('ציוד מחלקתי','קטגוריות',fmt(okn,tot)+'<small>פריטים תקינים</small>',fl.filter(x=>x.lvl===1).length,fl.filter(x=>x.lvl===2).length,fl.filter(x=>x.lvl===3).length,'#dept')}
   if(SR()){const of=openFaults(),al=drAlerts(),kt=DR.kits.filter(x=>x.st==='תקין').length;k+=kpi('רחפנים: תקלות פתוחות',`<span class="${of.length?'t-lost':'t-ok'}">${of.length}</span>`,'','ערכות תקינות: '+kt+' / '+DR.kits.length);row('רחפנים','התראות',fmt(kt,DR.kits.length)+'<small>ערכות תקינות</small>',0,al.filter(i=>i.lvl===2).length,al.filter(i=>i.lvl===3).length,'#drones')}
   const topics=rows.length?`<section class="sec"><h2>תמונת מצב לפי נושא</h2><div class="tw"><table><thead><tr><th>נושא</th><th>מצב</th><th>מדד מרכזי</th><th>דורשים טיפול</th><th>דורשים מעקב</th><th>תקינים</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`:'';
   return `${SF()?clockBanner(fs):''}<section class="kpis">${k}</section>
+  ${SM()?homeMacro():''}
   ${topics}
   <section class="sec"><h2>מה דורש תשומת לב עכשיו</h2>${alertsList(6)}</section>
   ${ids.length?`<section class="sec"><details class="more"><summary>פריסת הניידות (שורה לכל ניידת, ממוינת לפי חומרה)</summary>${homeTable(ids)}</details></section>`:''}`;
