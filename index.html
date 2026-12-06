@@ -1554,6 +1554,18 @@ function alertsList(limit){
     return `<ul class="alerts">${li.slice(0,limit).map(x=>x.h).join('')}</ul><details class="more"><summary>עוד ${li.length-limit} התראות</summary><ul class="alerts">${li.slice(limit).map(x=>x.h).join('')}</ul></details>`}
   return `<ul class="alerts">${li.map(x=>x.h).join('')}</ul>`;
 }
+function homeDevices(){
+  const all=DATA.filter(m=>!isEm(m)).flatMap(m=>devList(m).map(d=>({...d,id:m.id})));
+  if(!all.length)return '';
+  const cat=d=>d.st==='חסר'?'miss':d.unusable?'geo':d.st==='בטיפול'?'svc':d.outdated?'upd':d.st==='תקין'?'ok':'na';
+  const rows=[['IFA',all.filter(d=>d.k!=='t1')],['טאבלטים',all.filter(d=>d.k==='t1')],['סה״כ',all]].filter(r=>r[1].length);
+  const n=(l,c)=>l.filter(d=>cat(d)===c).length;
+  const other=all.filter(d=>cat(d)==='svc'||cat(d)==='na').length;
+  const cell=(v,cls)=>`<td class="num">${v?`<span class="${cls}">${v}</span>`:'<span class="zero">0</span>'}</td>`;
+  const body=rows.map(([name,l],i)=>`<tr${i===rows.length-1&&rows.length>1?' style="font-weight:700"':''}><td><b>${name}</b></td><td class="num"><b>${l.length}</b></td>${cell(n(l,'ok'),'t-ok')}${cell(n(l,'upd'),'t-fault')}${cell(n(l,'miss'),'t-lost')}${cell(n(l,'geo'),'t-lost')}${other?cell(l.filter(d=>cat(d)==='svc'||cat(d)==='na').length,'t-fault'):''}</tr>`).join('');
+  const lt=devLatestVer();
+  return `<section class="sec"><h2>טלפונים וטאבלטים</h2><div class="tw"><table><thead><tr><th></th><th>סה״כ</th><th>תקינים</th><th data-tip="${lt?'לא בגרסה האחרונה ('+esc(lt)+')':''}">דורשים עדכון גרסה</th><th>לא נמצאו</th><th data-tip="שרת גיופרינג: כרגע אי אפשר להשתמש במכשיר">בשרת גיופרינג (לא שמישים)</th>${other?'<th>בטיפול / לא הוזן</th>':''}</tr></thead><tbody>${body}</tbody></table></div><a class="back" href="#maint">לפירוט לפי ניידת, בתחתית דף האחזקה ←</a></section>`;
+}
 function renderHome(ids){
   const fs=SF()?FLEET:[],ms=SM()?DATA:[];
   const ls=ids.map(overall),c=l=>ls.filter(x=>x===l).length;
@@ -1569,6 +1581,7 @@ function renderHome(ids){
   const topics=rows.length?`<section class="sec"><h2>תמונת מצב לפי נושא</h2><div class="tw"><table><thead><tr><th>נושא</th><th>מצב</th><th>מדד מרכזי</th><th>דורשים טיפול</th><th>דורשים מעקב</th><th>תקינים</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`:'';
   return `${SF()?clockBanner(fs):''}<section class="kpis">${k}</section>
   ${SM()?homeMacro():''}
+  ${SM()?homeDevices():''}
   ${topics}
   <section class="sec"><h2>מה דורש תשומת לב עכשיו</h2>${alertsList(6)}</section>
   ${ids.length?`<section class="sec"><details class="more"><summary>פריסת הניידות (שורה לכל ניידת, ממוינת לפי חומרה)</summary>${homeTable(ids)}</details></section>`:''}`;
