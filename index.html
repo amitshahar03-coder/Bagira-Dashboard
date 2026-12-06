@@ -78,6 +78,7 @@ select{font:inherit;font-weight:700;font-size:15px;color:var(--ink);background:v
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .more>summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 2px;color:var(--ink,#1c2a33)}.more[open]>summary{margin-bottom:8px}.more{margin-top:6px}
 td small{display:block;font-weight:400;font-size:11px;color:#56636c}
+.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;padding:8px 0;border-top:1px solid var(--line)}.frow.v{display:block}.frow.done{opacity:.6}.frow .edl{flex:1 1 120px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:center;align-items:center}
 .kpi .l{color:var(--muted);font-size:13px}
@@ -966,7 +967,7 @@ function calcFleet(v){
   v.updDone=!!v.lastUpd&&v.lastUpd>=U.cs;
   v.updLeft=dayDiff(U.dl,today);v.updNextLeft=dayDiff(U.nd,today);
   v.updLvl=v.updDone?1:v.updLeft<0?3:v.updLeft<=7?2:0;
-  v.faultOpen=!!v.fault&&v.tstat!=='סגור';
+  v.faultOpen=v.faults.some(f=>f.st!=='סגור');
   const rel=v.inst.filter(x=>x.s!=='לא רלוונטי');
   v.instRel=rel.length;v.instNA=rel.length===0;
   v.instMiss=v.inst.filter(x=>isOpenInst(x.s)).length;
@@ -985,7 +986,7 @@ function calcFleet(v){
   if(v.testLvl===3)w.push('טסט פג תוקף');
   else if(v.testLvl===2)w.push('טסט בעוד '+v.testDays+' ימים');
   else if(v.testLvl===0)w.push('חסר תאריך טסט');
-  if(v.faultOpen)w.push('תקלה פתוחה: '+v.fault);
+  if(v.faultOpen){const n=v.faults.filter(f=>f.st!=='סגור').length;w.push((n>1?n+' תקלות פתוחות: ':'תקלה פתוחה: ')+v.fault)}
   if(v.eqLvl===2)w.push(v.eqIssues+' פריטי ציוד חסרים / לא תקינים');
   if(v.updLvl===3)w.push('עדכון ק״מ באיחור של '+(-v.updLeft)+' ימים');
   v.why=w.length?w.join(' · '):'אין חריגות';
@@ -997,12 +998,31 @@ let EDIT=false,EDITS={},DB=null,DBSTATE='wait',DBMSG='';const WQ={};
 const FEQ_OPTS=[['','לא נבדק'],['קיים','יש'],['חסר','אין'],['לא תקין','לא תקין']];
 const INST_OPTS=[['','לא הוזן'],['חסר','חסר'],['צריך לקבוע תור','צריך לקבוע תור'],['בטיפול','בטיפול'],['תקין','תקין']];
 const STATUS_OPTS=[['כשיר','כשיר'],['מושבת','מושבת']];
+const VFTYPES=['ריקויל','מכה / נזק לרכב','פזומט','אחר'];
 const TSTAT_OPTS=[['','—'],['פתוח','פתוח'],['בטיפול','בטיפול'],['סגור','סגור']];
 const isoD=d=>d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';
+function faultPanel(v){
+  const sel=(opts,val,attr)=>`<select class="ed" ${attr}>${opts.map(o=>`<option value="${esc(o)}"${o===val?' selected':''}>${esc(o||'לא סווג')}</option>`).join('')}</select>`;
+  const typeOpts=['',...VFTYPES];
+  if(EDIT){
+    const rows=v.faults.map(f=>{const a=k=>`data-fe="${esc(v.id)}|${esc(f.id)}|${k}"`;
+      return `<div class="frow"><label class="edl">סוג תקלה${sel(typeOpts.includes(f.type)?typeOpts:[...typeOpts,f.type],f.type,a('type'))}</label><label class="edl" style="flex:2 1 200px">תיאור<input class="ed" type="text" ${a('text')} value="${esc(f.text)}"></label><label class="edl">סטטוס${sel(['פתוח','בטיפול','סגור'],f.st,a('st'))}</label><button type="button" class="btn alt" data-fdel="${esc(v.id)}|${esc(f.id)}">מחק</button></div>`}).join('');
+    return `${rows||'<p class="hint" style="margin:0">אין תקלות רשומות.</p>'}<div><button type="button" class="btn alt" data-fadd="${esc(v.id)}">+ הוסף תקלה</button></div>`;
+  }
+  if(!v.faults.length)return '<p class="t-ok" style="margin:0;font-weight:500">אין תקלה רשומה.</p>';
+  const open=v.faults.filter(f=>f.st!=='סגור').length;
+  const cls=st=>st==='סגור'?'ok':'fault';
+  return `<p class="hint" style="margin:0">${open?`<b>${open}</b> פתוחות`:'כל התקלות סגורות'} · סה״כ ${v.faults.length}</p>`+v.faults.slice().sort((a,b)=>(a.st==='סגור')-(b.st==='סגור')).map(f=>`<div class="frow v${f.st==='סגור'?' done':''}"><div class="meta">${fchip(f.st==='סגור'?'סגורה':f.st==='בטיפול'?'בטיפול':'פתוחה',cls(f.st))}<span class="chip soft">${esc(f.type||'לא סווג')}</span></div><p style="margin:0"><b>${esc(f.text)}</b></p></div>`).join('')+(v.rec?`<p class="hint" style="margin:0">המלצת מנהל: ${esc(v.rec)}</p>`:'');
+}
+function faultSave(vid,fn){const v=FLEET.find(x=>x.id===vid);if(!v)return;const list=v.faults.map(f=>({id:f.id,type:f.type,text:f.text,st:f.st}));fn(list);saveEdit(vid,{faults:list})}
 function applyEdits(v){
   if(!v.b)v.b={status:v.status,km:v.km,last:v.last,next:v.next,test:v.test,roll:v.roll,fault:v.fault,tstat:v.tstat,inst:v.inst.map(x=>x.s),eq:v.eq.map(x=>x.val)};
   const b=v.b,e=EDITS[v.id]||{},g=k=>(k in e)?e[k]:b[k];
   v.status=g('status')||'—';v.km=g('km');v.last=g('last');v.next=g('next');v.fault=g('fault')||'';v.tstat=g('tstat')||'';
+  // 1.0.1: כמה תקלות לרכב, לכל אחת סוג, תיאור וסטטוס. תקלה בודדת ישנה (מהקובץ או מעריכה קודמת) נקראת כתקלה ראשונה.
+  v.faults=Array.isArray(e.faults)?e.faults.map(f=>({id:f.id,type:f.type||'',text:f.text||'',st:f.st||'פתוח'})):(v.fault?[{id:'f0',type:'',text:v.fault,st:v.tstat||'פתוח'}]:[]);
+  const fo=v.faults.filter(f=>f.st!=='סגור');
+  v.fault=fo.map(f=>(f.type?f.type+': ':'')+f.text).join(' · ');v.tstat='';
   v.test=('test' in e)?(e.test?toDate(e.test):null):b.test;v.roll=('roll' in e)?(e.roll?toDate(e.roll):null):b.roll;
   const na=INST_NA_TYPES.some(t=>v.type.includes(t));
   v.inst.forEach((x,i)=>{x.s=na?'לא רלוונטי':((e.inst&&x.n in e.inst)?e.inst[x.n]:b.inst[i])});
@@ -1099,7 +1119,7 @@ function fleetTable(fs){
    <td class="${v.down?'l3':''}">${esc(v.status)}</td>
    <td class="l${v.svcLvl}">${v.kmLeft==null?'<small>חסר נתון ק״מ</small>':`<b class="num">${fn(v.kmLeft)}</b><small>ק״מ לטיפול הבא</small>`}</td>
    <td class="l${v.testLvl}">${v.testDays==null?'<small>חסר תאריך</small>':`<b class="num">${v.testDays}</b><small>ימים · ${fd(v.test)}</small>`}</td>
-   <td class="${v.faultOpen?'l2':''}">${v.faultOpen?`<b>פתוחה</b><small>${esc(v.fault)}${v.tstat?' · '+esc(v.tstat):''}</small>`:'<span class="zero">—</span>'}</td>
+   <td class="${v.faultOpen?'l2':''}">${v.faultOpen?`<b>${v.faults.filter(f=>f.st!=='סגור').length>1?v.faults.filter(f=>f.st!=='סגור').length+' פתוחות':'פתוחה'}</b><small>${esc(v.fault)}</small>`:'<span class="zero">—</span>'}</td>
    <td class="l${v.instNA?0:v.instLvl===2?2:0}">${v.instNA?'<small>לא רלוונטי</small>':v.instLvl===0?'<small>לא הוזן</small>':`<b class="num">${v.instRel-v.instMiss} / ${v.instRel}</b>${v.instMiss?`<small>לא הושלם: ${esc(missNames(v))}</small>`:''}`}</td>
    <td class="l${v.eqLvl===2?2:0}">${v.eqLvl===0?'<small>לא נבדק</small>':v.eqIssues?`<b class="num">${v.eqIssues}</b><small>חסרים / לא תקינים</small>`:'<span class="t-ok">✓</span>'}</td>
    <td class="l${v.updLvl}"><b>${esc(updText(v))}</b>${v.lastUpd&&!v.updDone?`<small>עדכון אחרון ${fd(v.lastUpd)}</small>`:''}</td>
@@ -1163,7 +1183,7 @@ function fleetVehicle(v){
   const panels=[
    pn('טיפול',`<div class="meta">${lvChip(v.svcLvl===0?0:v.svcLvl,svcTxt)}</div>${bar}${EDIT?`<div class="edgrid">${inpE(v.id,'km','number',v.km,'ק״מ נוכחי')}${inpE(v.id,'last','number',v.last,'טיפול אחרון (ק״מ)')}${inpE(v.id,'next','number',v.next,'טיפול הבא (ק״מ)')}</div>`:`<p class="hint" style="margin:0">טיפול אחרון ב־<b>${fn(v.last)}</b> · כעת <b>${fn(v.km)}</b> · טיפול הבא ב־<b>${fn(v.next)}</b> ק״מ.</p>`}`),
    pn('רישוי ועדכון נתונים',`<div class="meta">${lvChip(v.testLvl,testTxt)}${fchip(updText(v),v.updLvl===3?'lost':v.updLvl===2?'fault':v.updLvl===1?'ok':'nosn')}</div>${EDIT?`<div class="edgrid">${inpE(v.id,'test','date',isoD(v.test),'תאריך טסט')}${inpE(v.id,'roll','date',isoD(v.roll),'תאריך עדכון נתונים אחרון')}</div>`:`<p class="hint" style="margin:0">טסט עד <b>${fd(v.test)}</b>${v.testDays==null?'':' ('+v.testDays+' ימים)'}.<br>עדכון נתונים אחרון: <b>${fd(v.lastUpd)}</b>.</p>`}`),
-   pn('תקלה / חוסר',EDIT?`<div class="edgrid"><label class="edl" style="grid-column:1/-1">תיאור התקלה<input class="ed" type="text" data-edit="${v.id}" data-k="fault" data-type="text" value="${esc(v.fault)}"></label><label class="edl">סטטוס טיפול${selE(v.id,'tstat',null,v.tstat,TSTAT_OPTS)}</label></div>`:v.fault?`<div class="meta">${fchip(v.faultOpen?'פתוחה':'סגורה',v.faultOpen?'fault':'ok')}${v.tstat?`<span class="chip soft">${esc(v.tstat)}</span>`:''}</div><p style="margin:0"><b>${esc(v.fault)}</b></p>${v.rec?`<p class="hint" style="margin:0">המלצת מנהל: ${esc(v.rec)}</p>`:''}`:'<p class="t-ok" style="margin:0;font-weight:500">אין תקלה רשומה.</p>'),
+   pn('תקלות / חוסרים',faultPanel(v)),
    pn('התקנות',v.instNA?'<p class="hint" style="margin:0">עיגון, מיגון וריצוף לא רלוונטיים לרכב מסוג '+esc(v.type)+'.</p>':EDIT?`<div class="bubs">${v.inst.map(x=>instBubble(v.id,x)).join('')}</div><p class="hint" style="margin:0">לחיצה על בועה פותחת בחירה: יש, חסר או בטיפול.</p>`:`<div class="bubs">${v.inst.map(x=>`<span class="bubw"><span class="bub ${x.s==='לא רלוונטי'?'caseoff':BUB_CLS(x.s)}" title="${esc(BUB_TXT(x.s))}" aria-label="${esc(x.n)}: ${esc(x.s==='לא רלוונטי'?x.s:BUB_TXT(x.s))}"><i></i>${esc(x.n)}${x.s?'':'<span class="dash">—</span>'}</span></span>`).join('')}</div>`),
    pn('ציוד נילווה',EDIT?`<div class="eqg">${v.eq.map(x=>`<div class="eqi"><span>${esc(x.item)}</span>${selE(v.id,'eq',x.item,x.val,FEQ_OPTS)}</div>`).join('')}</div>`:`<div class="eqg">${v.eq.map(x=>`<div class="eqi"><span>${esc(x.item)}</span>${eqChip(x.val)}</div>`).join('')}</div>${v.eqChecked===0?'<p class="hint" style="margin:0">הציוד טרם נבדק. לחץ "עריכה" כדי לסמן.</p>':''}`,'full')];
   return `<section class="sec"><div class="sh"><h2>רכב</h2><span class="chip blue">${esc(v.name)}</span>${EDIT?`<label class="edl" style="flex-direction:row;align-items:center">סטטוס תפעולי ${selE(v.id,'status',null,v.status,STATUS_OPTS)}</label>`:lvChip(v.down?3:1,v.status)}${fpillK(v.alert)}${v.edited?'<span class="chip soft">נערך ידנית</span>':''}<span style="margin-inline-start:auto;display:flex;gap:8px"><button type="button" class="btn ${EDIT?'':'alt'}" data-act="edit">${EDIT?'סיום עריכה':'עריכה'}</button>${EDIT&&v.edited?`<button type="button" class="btn alt" data-act="reset" data-id="${v.id}">איפוס עריכות</button>`:''}</span></div>${EDIT?dbBanner():''}
@@ -1414,6 +1434,8 @@ function route(keep){
 }
 window.addEventListener('hashchange',()=>route());
 document.addEventListener('change',e=>{
+  const fe=e.target.closest&&e.target.closest('[data-fe]');
+  if(fe){const [vid,fid,k]=fe.dataset.fe.split('|');faultSave(vid,l=>{const f=l.find(x=>x.id===fid);if(f)f[k]=fe.value});return}
   const el=e.target.closest&&e.target.closest('[data-edit]');if(!el)return;
   const id=el.dataset.edit,k=el.dataset.k,t=el.dataset.type;let val=el.value;
   if(t==='number'){val=val===''?null:Math.max(0,Number(val));if(val!=null&&!isFinite(val))return}
@@ -1431,6 +1453,10 @@ document.addEventListener('click',e=>{
   const bb=e.target.closest&&e.target.closest('[data-bub]');
   if(bb){BUB_OPEN=BUB_OPEN===bb.dataset.bub?null:bb.dataset.bub;route(true);return}
   if(BUB_OPEN&&!(e.target.closest&&e.target.closest('.bubm'))){BUB_OPEN=null;route(true)}
+  const fa=e.target.closest&&e.target.closest('[data-fadd]');
+  if(fa){faultSave(fa.dataset.fadd,l=>l.push({id:'f'+Date.now().toString(36),type:'',text:'',st:'פתוח'}));return}
+  const fd2=e.target.closest&&e.target.closest('[data-fdel]');
+  if(fd2){const [vid,fid]=fd2.dataset.fdel.split('|');faultSave(vid,l=>{const i=l.findIndex(f=>f.id===fid);if(i>=0)l.splice(i,1)});return}
   const act=e.target.closest&&e.target.closest('[data-act]');
   if(act){if(act.dataset.act==='edit'){EDIT=!EDIT;route(true);return}if(act.dataset.act==='reset'){resetEdits(act.dataset.id);return}}
   const b=e.target.closest&&e.target.closest('[data-sort]');if(b){SORT=b.dataset.sort;route(true);return}
