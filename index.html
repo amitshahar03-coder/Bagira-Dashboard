@@ -1305,12 +1305,10 @@ const DSEED=[
  {id:'b-weeks',loc:'big',type:'detail',name:'ציוד לשבועות מתגלגלים'},
  {id:'b-gz-office',loc:'big',type:'status',name:'גזיבו עבודה משרדית'},
  {id:'b-gz-disp',loc:'big',type:'status',name:'גזיבו תצוגות'},
- {id:'b-phones',loc:'big',type:'qty',name:'טלפונים'},
- {id:'b-tablets',loc:'big',type:'qty',name:'טאבלטים'},
- {id:'b-proj',loc:'big',type:'qty',name:'פרוג׳קטורים ספייר'},
- {id:'b-reset',loc:'big',type:'qty',name:'איפוסונים ספייר'},
- {id:'b-white',loc:'big',type:'qty',name:'חמסים לבנים'},
- {id:'b-trig',loc:'big',type:'qty',name:'תוספי הדק'},
+ {id:'b-proj',loc:'big',type:'qty',grp:'gear',spare:'1',name:'פרוג׳קטורים ספייר'},
+ {id:'b-reset',loc:'big',type:'qty',grp:'gear',spare:'1',name:'איפוסונים ספייר'},
+ {id:'b-white',loc:'big',type:'qty',grp:'gear',need:480,name:'חמסים לבנים'},
+ {id:'b-trig',loc:'big',type:'qty',grp:'gear',need:480,name:'תוספי הדק'},
  {id:'s-gren',loc:'small',type:'qty',name:'רימונים'},
  {id:'s-krav',loc:'small',type:'detail',name:'ציוד קרביץ'},
  {id:'s-docs',loc:'small',type:'detail',name:'טפסים ומסמכים'}
@@ -1325,7 +1323,7 @@ function dItemsAll(){
     x.st=x.st||'תקין';x.lines=Array.isArray(x.lines)?x.lines:[];
     let lvl;
     if(x.type==='status')lvl=dLvlOf(x.st);
-    else if(x.type==='qty')lvl=x.count==null?0:(x.need!=null&&x.count<x.need)?(x.count===0?3:2):1;
+    else if(x.type==='qty'){const av=x.count==null?null:Math.max(0,x.count-(x.faulty||0));lvl=x.count==null?0:(x.need!=null&&av<x.need)?(av===0?3:2):(x.faulty>0?2:1)}
     else lvl=x.lines.length?Math.max(...x.lines.map(l=>dLvlOf(l.st||'תקין'))):0;
     x.lvl=lvl;return x;
   });
@@ -1335,7 +1333,7 @@ function dWhyItems(its){
   const p=[];
   its.forEach(x=>{
     if(x.type==='status'&&x.lvl>1)p.push(x.name+': '+x.st);
-    else if(x.type==='qty'&&x.lvl>1)p.push(x.name+': '+x.count+' מתוך '+x.need);
+    else if(x.type==='qty'&&x.lvl>1){const av=Math.max(0,x.count-(x.faulty||0));p.push(x.name+': '+(x.need!=null&&av<x.need?av+' זמינים מתוך '+x.need:'')+(x.faulty>0?(x.need!=null&&av<x.need?' · ':'')+x.faulty+' תקולים לטיפול':''))}
     else if(x.type==='detail'&&x.lvl>1)p.push(x.name+': יש שורות לא תקינות');
     else if(x.type==='case'&&x.lvl>1)p.push(x.name+': '+(x.cx.cst==='תקולה'?'מזוודה תקולה':x.cx.stats.bad+' עמדות לא תקינות'));
   });
@@ -1343,10 +1341,18 @@ function dWhyItems(its){
   if(pend)p.push(pend+' פריטים ממתינים להזנה');
   return p;
 }
+const GEAR_DEV_NEED={ifa:14,tab:6};
+function devGearItems(){
+  const all=DATA.filter(m=>!isEm(m)).flatMap(m=>devList(m)).filter(Boolean);if(!all.length)return [];
+  return [['טלפונים (IFA)',all.filter(d=>d.k!=='t1'),GEAR_DEV_NEED.ifa],['טאבלטים',all.filter(d=>d.k==='t1'),GEAR_DEV_NEED.tab]].map(([name,l,need])=>{
+    const bad=l.filter(d=>d.lvl>=2).length,miss=Math.max(0,need-l.length);
+    return {name,type:'status',st:(miss?'חסרים '+miss+' מהתקן':'')+(miss&&bad?' · ':'')+(bad?bad+' דורשים עדכון או טיפול':''),lvl:miss||bad?2:1,loc:'big',id:'dev-'+name};
+  });
+}
 const DEPT=DLOCS.map(l=>({key:l.key,name:l.name,dl:1,owner:'',need:null,items:[]}));
 const DSTAT={'תקין':'ok','תקול':'fault','מושבת':'lost','אחר':'other'};
 function calcDept(c){
-  if(c.dl){const its=dItems(c.key).concat(dCasesOf(c.key).map(x=>({name:x.catName+' · '+(x.label||'מזוודה'),type:'case',lvl:x.lvl,cx:x})));
+  if(c.dl){const its=dItems(c.key).concat(c.key==='big'?devGearItems():[]).concat(dCasesOf(c.key).map(x=>({name:x.catName+' · '+(x.label||'מזוודה'),type:'case',lvl:x.lvl,cx:x})));
     c.items=its.map(x=>({n:x.name,sn:'',st:x.lvl===0?'אחר':x.lvl===1?'תקין':x.lvl===2?'תקול':'מושבת',note:'',exp:null}));
     c.total=its.length;c.ok=its.filter(x=>x.lvl===1).length;c.fault=its.filter(x=>x.lvl===2).length;c.down=its.filter(x=>x.lvl===3).length;c.other=its.filter(x=>x.lvl===0).length;
     c.expired=0;c.short=false;c.kitShort=0;c.kitPend=0;c.kitWho=[];c.why=dWhyItems(its);
@@ -1475,13 +1481,53 @@ function dRow(x){
   }
   return main;
 }
+function dGearRow(x){
+  const ed=EDIT,i=k=>`data-di="${esc(x.id)}|${k}"`;
+  const num=(v,k)=>`<input class="ed" type="number" min="0" style="width:80px" ${i(k)} data-dt="number" value="${v==null?'':v}">`;
+  const av=x.count==null?null:Math.max(0,x.count-(x.faulty||0));
+  const gap=x.need!=null&&av!=null?Math.max(0,x.need-av):null;
+  const fault=x.faulty||0;
+  const sp=x.spare?` <span class="chip soft" data-tip="לכל ניידת יש פריט כזה, והכמות כאן היא ספייר נוסף">ספייר</span>`:'';
+  let chipS;
+  if(x.count==null)chipS=dChip(0,'טרם הוזנה כמות');
+  else if(x.need==null)chipS=dChip(0,'טרם הוגדר תקן');
+  else if(gap>0)chipS=dChip(av===0?3:2,'חסרים '+gap);
+  else if(fault>0)chipS=dChip(2,fault+' תקולים לטיפול');
+  else chipS=dChip(1,'בתקן');
+  const pct=x.need&&av!=null?Math.min(100,Math.round(av/x.need*100)):null;
+  const name=ed?`<input class="ed" type="text" ${i('name')} value="${esc(x.name)}"><select class="ed" ${i('spare')} style="width:auto"><option value=""${x.spare?'':' selected'}>ציוד רגיל</option><option value="1"${x.spare?' selected':''}>ספייר</option></select><input class="ed" type="text" ${i('note')} placeholder="הערה" value="${esc(x.note||'')}">`:`<b>${esc(x.name)}</b>${sp}${x.note?`<small style="display:block">${esc(x.note)}</small>`:''}`;
+  const c=(v,k,cls)=>ed?`<td>${num(v,k)}</td>`:`<td class="num">${v==null?'<span class="zero">—</span>':`<span class="${cls||''}">${v}</span>`}</td>`;
+  return `<tr><td>${name}</td>${c(x.need,'need')}${c(x.count,'count')}${c(x.faulty==null?null:x.faulty,'faulty',fault?'t-fault':'')}<td class="num">${av==null?'<span class="zero">—</span>':av}</td><td class="num">${gap==null?'<span class="zero">—</span>':gap?`<span class="t-lost">${gap}</span>`:'<span class="t-ok">0</span>'}</td><td>${chipS}${pct!=null&&!ed?`<small style="display:block" class="ltr">${pct}%</small>`:''}${ed?`<button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button>`:''}</td></tr>`;
+}
+function devByVehicle(){
+  const rows=DATA.filter(m=>!isEm(m)).map(m=>({m,L:devList(m)})).filter(x=>x.L.length).map(({m,L})=>{
+    const ph=L.filter(d=>d.k!=='t1'),tb=L.filter(d=>d.k==='t1'),ok=l=>l.filter(d=>d.lvl===1).length;
+    const vers=[...new Set(L.map(d=>d.ver).filter(Boolean))].join(', ')||'—',srv=[...new Set(L.map(d=>d.srv).filter(Boolean))].join(', ')||'—';
+    const old=L.filter(d=>d.outdated),miss=L.filter(d=>d.st==='חסר'),geo=L.filter(d=>d.unusable);
+    const nm=l=>l.map(d=>d.name).join(', ');
+    return `<tr><td>${mbadge(m.id,{href:'#v'+m.id})}</td><td class="num">${fmt(ok(ph),ph.length)}</td><td class="num">${tb.length?fmt(ok(tb),tb.length):'<span class="zero">—</span>'}</td><td><span class="ltr">${esc(vers)}</span></td><td>${esc(srv)}</td><td>${old.length?`<span class="t-fault">${esc(nm(old))}</span>`:'<span class="zero">—</span>'}</td><td>${geo.length?`<span class="t-lost">${esc(nm(geo))}</span>`:'<span class="zero">—</span>'}</td><td>${miss.length?`<span class="t-lost">${esc(nm(miss))}</span>`:'<span class="zero">—</span>'}</td></tr>`}).join('');
+  if(!rows)return '';
+  return `<details class="panel" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">פירוט לפי ניידת (גרסה, שרת ומי דורש טיפול)</summary><div class="tw"><table><thead><tr><th>ניידת</th><th>IFA תקינים</th><th>טאבלט תקין</th><th>גרסאות</th><th>שרת</th><th>דורשים עדכון גרסה</th><th>בשרת גיופרינג</th><th>לא נמצאו</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+function gearSection(c,gear){
+  const withNeed=gear.filter(x=>x.need!=null&&x.count!=null),short=withNeed.filter(x=>Math.max(0,x.count-(x.faulty||0))<x.need).length;
+  const faulty=gear.reduce((t,x)=>t+(x.faulty||0),0),pend=gear.filter(x=>x.count==null||x.need==null).length;
+  const kp=kpi('פריטי ציוד נלווה',gear.length+2,'','כולל טלפונים וטאבלטים','main')+kpi('בתקן מלא',`<span class="t-ok">${withNeed.length-short}</span>`,'/ '+withNeed.length)+kpi('חסרים להשלמה',`<span class="${short?'t-lost':'t-ok'}">${short}</span>`,'פריטים')+kpi('תקולים לטיפול',`<span class="${faulty?'t-fault':'t-ok'}">${faulty}</span>`)+kpi('ממתינים להזנה',pend);
+  const dev=homeDevices({need:true,bare:true});
+  const tbl=gear.length||EDIT?`<div class="tw"><table><thead><tr><th>פריט</th><th>תקן (נדרש)</th><th>יש</th><th>תקולים</th><th>זמינים</th><th>חסר</th><th>מצב</th></tr></thead><tbody>${gear.map(dGearRow).join('')||'<tr><td colspan="7"><span class="zero">אין פריטים</span></td></tr>'}</tbody></table></div>`:'';
+  return `<section class="sec"><div class="sh"><h2>ציוד נלווה לאימונים</h2></div>
+   <p class="hint">ציוד שחובה לקחת לאימון ובלעדיו האימון לא יוצא לפועל. לכל פריט מוגדר תקן, ומעקב אחרי כמה יש, כמה מהם תקולים וכמה זמינים בפועל. פריט ספייר הוא כמות מעבר למה שכבר נמצא בכל ניידת. תקולים מורידים מהזמינים עד שמטפלים בהם.</p>
+   <section class="kpis">${kp}</section>${tbl}
+   ${dev?`<h3 style="margin:10px 0 4px">טלפונים וטאבלטים</h3><p class="hint" style="margin:0">הנתונים נלקחים אוטומטית מסטטוסי הציוד בכל ניידת (דף אחזקה מגנט). תקן: ${GEAR_DEV_NEED.ifa} IFA ו־${GEAR_DEV_NEED.tab} טאבלטים.</p>${dev}${devByVehicle()}`:''}</section>`;
+}
 function renderLoc(c){
-  const its=dItems(c.key),pend=its.filter(x=>x.lvl===0).length,cats=dCatsOf(c.key),cases=dCasesOf(c.key);
+  const itsAll=dItems(c.key),its=itsAll.filter(x=>x.grp!=='gear'),gear=itsAll.filter(x=>x.grp==='gear'),pend=itsAll.filter(x=>x.lvl===0).length,cats=dCatsOf(c.key),cases=dCasesOf(c.key);
   const caseOk=cases.reduce((t,x)=>t+x.stats.ok,0),caseTot=cases.reduce((t,x)=>t+x.stats.slots,0);
   const sum=`<div class="kpis">${kpi('פריטים',its.length,'','ציוד כללי','main')}${kpi('מזוודות',cases.length,'',cats.length+' קטגוריות')}${kpi('עמדות תקינות',`<span class="t-ok">${caseOk}</span>`,'/ '+caseTot)}${kpi('דורשים טיפול או מעקב',`<span class="${c.fault+c.down?'t-fault':'t-ok'}">${c.fault+c.down}</span>`)}${kpi('ממתינים להזנה',pend+cases.filter(x=>x.lvl===0).length)}</div>`;
-  const add=EDIT?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="ed" id="dtype-${c.key}" style="width:auto"><option value="status">פריט עם סטטוס</option><option value="qty">פריט עם כמות</option><option value="detail">פריט עם פירוט</option></select><button type="button" class="btn alt" data-dadd="${c.key}">+ הוסף פריט</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="ed" id="dcat-${c.key}" style="width:auto">${DCATNAMES.map(([n])=>`<option>${esc(n)}</option>`).join('')}</select><button type="button" class="btn alt" data-dcatadd="${c.key}">+ הוסף קטגוריית ערכות</button></div>`:'';
+  const add=EDIT?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="ed" id="dtype-${c.key}" style="width:auto"><option value="status">פריט עם סטטוס</option><option value="qty">פריט עם כמות</option><option value="detail">פריט עם פירוט</option>${c.key==='big'?'<option value="gear">ציוד נלווה (תקן / יש / תקולים)</option>':''}</select><button type="button" class="btn alt" data-dadd="${c.key}">+ הוסף פריט</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="ed" id="dcat-${c.key}" style="width:auto">${DCATNAMES.map(([n])=>`<option>${esc(n)}</option>`).join('')}</select><button type="button" class="btn alt" data-dcatadd="${c.key}">+ הוסף קטגוריית ערכות</button></div>`:'';
   const table=its.length||EDIT?`<div class="tw"><table><thead><tr><th>פריט</th><th>${EDIT?'סטטוס / כמות':'מצב'}</th><th>${EDIT?'הערה':''}</th></tr></thead><tbody>${its.map(dRow).join('')||'<tr><td colspan="3"><span class="zero">אין פריטים</span></td></tr>'}</tbody></table></div>`:'';
   return `<div class="panel full dedit"><div class="ch"><h3>${esc(c.name)}</h3>${c.total?fpillK(dLvlK(c.lvl)):''}<span style="margin-inline-start:auto"><button type="button" class="btn ${EDIT?'':'alt'}" data-act="edit">${EDIT?'סיום עריכה':'עריכה'}</button></span></div>${EDIT?dbBanner():''}${sum}${table}${add}</div>
+  ${c.key==='big'||gear.length?gearSection(c,gear):''}
   ${cats.map(dCatSection).join('')}`;
 }
 /* 1.0.1: ערכות במחסן. לכל מחסן קטגוריות (חיישני ראש, נגב 7, מחסניות...), ובכל קטגוריה רשימת מזוודות. לכל מזוודה מספר, מספר סידורי, סטטוס, ופריסת עמדות עם סטטוס ומספר סידורי לכל עמדה. הכל נשמר ב-deptItems (type: cat / case). */
@@ -1624,7 +1670,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   const g=k=>e.target.closest&&e.target.closest('['+k+']');
   let b;
-  if(b=g('data-dadd')){const loc=b.dataset.dadd,type=document.getElementById('dtype-'+loc).value;dSave('c'+Date.now().toString(36),{name:'פריט חדש'},{loc,type,st:'תקין'});return}
+  if(b=g('data-dadd')){const loc=b.dataset.dadd,type=document.getElementById('dtype-'+loc).value;dSave('c'+Date.now().toString(36),{name:'פריט חדש'},type==='gear'?{loc,type:'qty',grp:'gear',st:'תקין'}:{loc,type,st:'תקין'});return}
   if(b=g('data-ddel')){dSave(b.dataset.ddel,{deleted:true});return}
   if(b=g('data-dladd')){dLines(b.dataset.dladd,l=>l.push({id:'l'+Date.now().toString(36),text:'',qty:null,st:'תקין'}));return}
   if(b=g('data-dldel')){const [id,lid]=b.dataset.dldel.split('|');dLines(id,l=>{const i=l.findIndex(x=>x.id===lid);if(i>=0)l.splice(i,1)});return}
@@ -1678,7 +1724,8 @@ function alertsList(limit){
     return `<ul class="alerts">${li.slice(0,limit).map(x=>x.h).join('')}</ul><details class="more"><summary>עוד ${li.length-limit} התראות</summary><ul class="alerts">${li.slice(limit).map(x=>x.h).join('')}</ul></details>`}
   return `<ul class="alerts">${li.map(x=>x.h).join('')}</ul>`;
 }
-function homeDevices(){
+function homeDevices(opt){
+  opt=opt||{};const NEED={'IFA':GEAR_DEV_NEED.ifa,'טאבלטים':GEAR_DEV_NEED.tab};
   const all=DATA.filter(m=>!isEm(m)).flatMap(m=>devList(m).map(d=>({...d,id:m.id})));
   if(!all.length)return '';
   const cat=d=>d.st==='חסר'?'miss':d.unusable?'geo':d.st==='בטיפול'?'svc':d.outdated?'upd':d.st==='תקין'?'ok':'na';
@@ -1686,9 +1733,13 @@ function homeDevices(){
   const n=(l,c)=>l.filter(d=>cat(d)===c).length;
   const other=all.filter(d=>cat(d)==='svc'||cat(d)==='na').length;
   const cell=(v,cls)=>`<td class="num">${v?`<span class="${cls}">${v}</span>`:'<span class="zero">0</span>'}</td>`;
-  const body=rows.map(([name,l],i)=>`<tr${i===rows.length-1&&rows.length>1?' style="font-weight:700"':''}><td><b>${name}</b></td><td class="num"><b>${l.length}</b></td>${cell(n(l,'ok'),'t-ok')}${cell(n(l,'upd'),'t-fault')}${cell(n(l,'miss'),'t-lost')}${cell(n(l,'geo'),'t-lost')}${other?cell(l.filter(d=>cat(d)==='svc'||cat(d)==='na').length,'t-fault'):''}</tr>`).join('');
+  const needOf=name=>name==='סה״כ'?GEAR_DEV_NEED.ifa+GEAR_DEV_NEED.tab:NEED[name];
+  const ncell=(name,l)=>{if(!opt.need)return '';const nd=needOf(name),g=Math.max(0,nd-l.length);return `<td class="num"><b>${nd}</b></td><td class="num">${g?`<span class="t-lost">${g}</span>`:'<span class="t-ok">0</span>'}</td>`};
+  const body=rows.map(([name,l],i)=>`<tr${i===rows.length-1&&rows.length>1?' style="font-weight:700"':''}><td><b>${name}</b></td><td class="num"><b>${l.length}</b></td>${ncell(name,l)}${cell(n(l,'ok'),'t-ok')}${cell(n(l,'upd'),'t-fault')}${cell(n(l,'miss'),'t-lost')}${cell(n(l,'geo'),'t-lost')}${other?cell(l.filter(d=>cat(d)==='svc'||cat(d)==='na').length,'t-fault'):''}</tr>`).join('');
   const lt=devLatestVer();
-  return `<section class="sec"><h2>טלפונים וטאבלטים</h2><div class="tw"><table><thead><tr><th></th><th>סה״כ</th><th>תקינים</th><th data-tip="${lt?'לא בגרסה האחרונה ('+esc(lt)+')':''}">דורשים עדכון גרסה</th><th>לא נמצאו</th><th data-tip="שרת גיופרינג: כרגע אי אפשר להשתמש במכשיר">בשרת גיופרינג (לא שמישים)</th>${other?'<th>בטיפול / לא הוזן</th>':''}</tr></thead><tbody>${body}</tbody></table></div><a class="back" href="#maint">לפירוט לפי ניידת, בתחתית דף האחזקה ←</a></section>`;
+  const tbl=`<div class="tw"><table><thead><tr><th></th><th>${opt.need?'יש':'סה״כ'}</th>${opt.need?'<th>תקן</th><th>חסרים להשלמת התקן</th>':''}<th>תקינים</th><th data-tip="${lt?'לא בגרסה האחרונה ('+esc(lt)+')':''}">דורשים עדכון גרסה</th><th>לא נמצאו</th><th data-tip="שרת גיופרינג: כרגע אי אפשר להשתמש במכשיר">בשרת גיופרינג (לא שמישים)</th>${other?'<th>בטיפול / לא הוזן</th>':''}</tr></thead><tbody>${body}</tbody></table></div>`;
+  if(opt.bare)return tbl;
+  return `<section class="sec"><h2>טלפונים וטאבלטים</h2>${tbl}<a class="back" href="#maint">לפירוט לפי ניידת, בתחתית דף האחזקה ←</a></section>`;
 }
 function renderHome(ids){
   const fs=SF()?FLEET:[],ms=SM()?DATA:[];
