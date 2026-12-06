@@ -573,27 +573,32 @@ function parseSNS(wb){
 const reasons=o=>sortKeys(o).filter(s=>s!=='תקין').map(s=>`${info(s).short} ${o[s]}`).join(' · ');
 const fmt=(a,b)=>`<span class="ltr"><b>${a}</b> / ${b}</span>`;
 function arc(f,r=80,cx=100,cy=100){const t=Math.PI*(1-f);return `${(cx+r*Math.cos(t)).toFixed(2)} ${(cy-r*Math.sin(t)).toFixed(2)}`}
+function ftick(p,c){const t=Math.PI*(1-p);const x1=100+69*Math.cos(t),y1=100-69*Math.sin(t),x2=100+90*Math.cos(t),y2=100-90*Math.sin(t);return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="3"/>`}
 function gauge(m){
   const f=Math.max(0,Math.min(1,m.ready/m.cap));
-  const col=m.lvl==='ok'?'var(--s-ok)':`var(--${m.lvl})`;
+  const col=m.col||(m.lvl==='ok'?'var(--s-ok)':`var(--${m.lvl})`);
   const tick=(p,len)=>{const t=Math.PI*(1-p);const x1=100+71*Math.cos(t),y1=100-71*Math.sin(t),x2=100+(80+len)*Math.cos(t),y2=100-(80+len)*Math.sin(t);return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--muted)" stroke-width="1.5"/>`};
   const fill=f>0?`<path d="M20 100 A80 80 0 0 1 ${arc(f)}" fill="none" stroke="${col}" stroke-width="14"/>`:'';
   return `<div class="gauge"><svg viewBox="0 0 200 112" role="img" aria-label="${m.label||'ניידת '+m.id}: ${m.ready} מתוך ${m.cap} ערכות רובאי תקינות">
-    <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--track)" stroke-width="14"/>${fill}${tick(0.79,6)}${tick(0.88,6)}
+    <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--track)" stroke-width="14"/>${fill}${m.ticks?m.ticks.map(t=>ftick(t.v/m.cap,t.c)).join(''):tick(0.79,6)+tick(0.88,6)}
     <text x="20" y="111" font-size="9" fill="var(--muted)" text-anchor="middle">0</text><text x="180" y="111" font-size="9" fill="var(--muted)" text-anchor="middle">${m.cap}</text></svg>
     <div class="c"><span class="big num">${m.ready}</span><span class="of">מתוך ${m.cap} ערכות רובאי</span></div></div>`;
 }
 /* 1.0.1: מבט מקרו בדף הבית: מד כולל לכל ניידות 01-08 ודירוג מהתקינה ביותר לפחות תקינה */
 function homeMacro(){
-  const reg=DATA.filter(m=>!isEm(m)),em=DATA.filter(isEm);
+  const reg=DATA.filter(m=>!isEm(m));
   if(!reg.length)return '';
   const ready=reg.reduce((t,m)=>t+m.ready,0),cap=reg.reduce((t,m)=>t+m.cap,0),p=cap?ready/cap:0;
-  const tot={id:'all',label:'כלל הניידות',ready,cap,lvl:p>=0.88?'ok':p>=0.79?'warn':'crit'};
+  // דגלים לכלל הניידות 01-08 (כמות ערכות): צהוב 850, אדום 810, שחור 780
+  const FL=[{n:'דגל צהוב',v:850,c:'var(--warn)'},{n:'דגל אדום',v:810,c:'var(--crit)'},{n:'דגל שחור',v:780,c:'#14191c'}];
+  const hit=FL.slice().reverse().find(f=>ready<f.v);
+  const tot={id:'all',label:'כלל הניידות',ready,cap,lvl:'ok',col:hit?hit.c:'var(--s-ok)',ticks:FL.map(f=>({v:f.v,c:f.c}))};
+  const flagLine=`<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;font-size:13px;margin:8px 0 2px">${FL.map(f=>`<span><i class="sw" style="background:${f.c}"></i>${f.n}: <b class="num">${f.v}</b></span>`).join('')}</div>`;
+  const state=hit?`<b>${hit.n}</b>: ${ready} ערכות, מתחת ל-${hit.v}`:`<b>ללא דגל</b>: ${ready} ערכות, מעל ${FL[0].v}`;
   const comps=COMP.map(([k,n,pl])=>{const o=reg.reduce((t,m)=>t+okOf(m.cnt[k]),0),c=reg.reduce((t,m)=>t+m.cap,0);return `<span class="chip soft">${pl}: <span class="ltr"><b>${o}</b> / ${c}</span></span>`}).join('');
   const rows=sortMs(reg,'ready').map((m,i)=>`<li data-pop="${m.id}" data-pm="ready" tabindex="0"><span class="n1">${i+1}</span>${mbadge(m.id)}<div class="bw"><div class="bt"><i style="width:${(m.ready/m.cap*100).toFixed(1)}%;background:var(--s-ok)"></i><i class="gp" style="width:${(gapOf(m)/m.cap*100).toFixed(1)}%"></i></div><div class="tx"><span><b class="num">${m.ready}</b> / ${m.cap} ערכות</span><span class="num">${Math.round(m.ready/m.cap*100)}%</span></div></div></li>`).join('');
-  const emTxt=em.map(m=>`${mbadge(m.id,{short:true})} <b class="num">${m.ready}</b> / ${m.cap} ערכות`).join(' · ');
   return `<section class="sec"><h2>מוכנות ערכות רובאי: כלל הניידות 01-08</h2>
-  <div class="panel" style="text-align:center">${gauge(tot)}<p style="margin:10px 0 6px;font-weight:600"><span class="num">${Math.round(p*100)}%</span> מהתקן · ${reg.length} ניידות</p><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${comps}</div>${emTxt?`<p class="hint" style="margin:10px 0 0">ניידת חירום (לא נכללת במד): ${emTxt}</p>`:''}</div>
+  <div class="panel" style="text-align:center">${gauge(tot)}<p style="margin:10px 0 2px">${state}</p><p class="hint" style="margin:0"><span class="num">${Math.round(p*100)}%</span> מהתקן · ${reg.length} ניידות</p>${flagLine}<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px">${comps}</div></div>
   <div class="panel"><h3>הניידות לפי מוכנות: מהתקינה ביותר לפחות תקינה</h3><p class="hint" style="margin:0">הקווים האדומים בסוף הפס הם מה שחסר עד התקן. לחיצה על ניידת פותחת את הפרטים שלה.</p><ol class="rl" style="padding:0">${rows}</ol></div></section>`;
 }
 const PILL={ok:['●','תקין'],warn:['▲','בהתראה'],crit:['■','התראה אדומה']};
