@@ -434,8 +434,6 @@ a.dcard:hover{border-color:var(--accent)}
     </div>
     <div class="tools">
       <span id="msg" role="status"></span>
-      <input type="file" id="fileM" accept=".xlsx,.xlsm" hidden>
-      <button class="btn alt" id="loadM" type="button">טען אקסל מגנט</button>
     </div>
   </header>
   <div class="bar">
@@ -1591,12 +1589,6 @@ function readXlsx(input,work,done){
   fr.onerror=()=>{msg.className='err';msg.textContent='שגיאה בקריאת הקובץ'};
   fr.readAsArrayBuffer(f);input.value='';
 }
-$('#loadM').onclick=()=>$('#fileM').click();
-$('#fileM').onchange=e=>readXlsx(e.target,(wb,f)=>{
-  const ws=wb.Sheets['מצב ציוד'];if(!ws)throw new Error('לא נמצא גיליון בשם "מצב ציוד" בקובץ המגנט.');
-  const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,blankrows:true});
-  const sn2=parseSNS(wb);const ms=build(rows,sn2,MEDITS);if(!ms.length)throw new Error('הגיליון "מצב ציוד" ריק.');
-  CUR_ROWS=rows;CUR_SNS=sn2;DATA=ms;SRC_M=f.name},'נתוני האחזקה עודכנו');
 
 /* ---------- אחזקה: עריכת סטטוסים (שכבת עריכה שמורה ב-db: maintEdits/{ניידת}) ---------- */
 const MST=[['תקין','תקין'],['תקלה','תקול'],['מושבת','מושבת'],['חסר','חסר']];
