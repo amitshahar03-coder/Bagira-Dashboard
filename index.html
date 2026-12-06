@@ -609,7 +609,7 @@ function kpis(ms,scopeLabel){
   const mg=s(m=>m.mgReady),ng=s(m=>m.ngReady),mc=s(m=>m.mgCap);
   const b=k=>s(m=>m.b[k]);
   const em=ms.length>1?ms.find(isEm):null;
-  let h=kpi('ערכות רובאי תקינות',ready,'/ '+cap,'1 סאט + 1 מחסנית + 1 חיישן ראש (צוואר בקבוק)'+(em?` · מתוכן ניידת חירום: ${em.ready}/${em.cap}`:''),'main')+
+  let h=kpi('ערכות רובאי תקינות',ready,'/ '+cap,'1 סאט + 1 מחסנית + 1 חיישן ראש (צוואר בקבוק)'+(em?` · מתוכן מחסן: ${em.ready}/${em.cap}`:''),'main')+
     kpi('רכיבים תקינים וזמינים',b('ok'),'','מתוך '+(cap*3)+' רכיבי רובאי')+
     kpi('תקולים',`<span class="t-fault">${b('fault')}</span>`)+
     kpi('אובדנים',`<span class="t-lost">${b('lost')}</span>`)+
@@ -663,14 +663,6 @@ function popHtml(m,mode){
    ${sq.length?`<div class="pl" style="margin-top:6px"><span><b>מזוודות לא תקינות:</b> ${sq.map(x=>esc(x.type)+' '+esc(x.num)+' ('+esc(info(x.st).label)+')').join(' · ')}. המזוודה לא בשימוש, ולכן ${BLOCK} רכיבים בה נחשבים חסרים (במאג ונגב 7: כל הערכות שבה).</span></div>`:''}
    <div class="pf">${esc(limitLine(m))}</div>`;
 }
-function limitPanel(ms){
-  const m=ms.filter(x=>x.cap>x.ready&&x.limit.length===1).sort((a,b)=>gapOf(b)-gapOf(a))[0];
-  const ex=m?`דוגמה מהנתונים, ניידת ${m.id}: יש ${COMP.map(([k,n,pl])=>okOf(m.cnt[k])+' '+pl+' תקינים').join(', ')}. כל ערכה צריכה אחד מכל סוג, ולכן אפשר להרכיב רק ${m.ready} ערכות. ${limitLine(m)}`:'כרגע אין ניידת עם רכיב מגביל.';
-  return `<div class="panel exp"><h3>מה זה "מגביל"?</h3>
-   <p>ערכת רובאי בנויה משלושה רכיבים: סאט לייזר, מחסנית וחיישן ראש, וכל ערכה צריכה אחד מכל סוג. מספר הערכות השלמות שאפשר להרכיב שווה למספר הנמוך ביותר מבין שלושת הרכיבים התקינים. הרכיב שיש ממנו הכי מעט הוא ה<b>מגביל</b>, והוא מסומן בצהוב בטבלה.</p>
-   <p><b>מה זה אומר לתיקון:</b> תיקון רכיב שאינו המגביל לא מוסיף ערכות. רק השלמת המגביל מעלה את המוכנות, ואחריה הרכיב הבא בתור הופך למגביל.</p>
-   <p class="ex">${esc(ex)}</p></div>`;
-}
 let SORT='ready';
 const gapOf=m=>m.cap-m.ready;
 const mgNeed=(m,wk)=>!m.mgCap?0:wk==='ng'?m.mgCap-m.ngReady:(m.mgCap-okOf(m.cnt_mg.a))+(m.mgCap-okOf(m.cnt_mg.m));
@@ -688,7 +680,7 @@ function macroTable(ms){
   const th=(t,tip)=>`<th data-tip="${esc(tip)}">${t}</th>`;
   const rows=list.map((m,i)=>{
     const faultTip=Object.entries(m.cnt).flatMap(([k,o])=>Object.entries(o).filter(([s])=>bucketOf(s)==='fault').map(([s,c])=>`${info(s).short} ${c}`)).join(' · ')||'אין';
-    return `<tr><td>${SORT!=='id'?`<span class="rk">${i+1}</span>`:''}<span class="dot ${m.alert}"></span> ${mbadge(m.id)}${isEm(m)?'<span class="tag">חירום</span>':''}</td>
+    return `<tr><td>${SORT!=='id'?`<span class="rk">${i+1}</span>`:''}<span class="dot ${m.alert}"></span> ${mbadge(m.id)}${isEm(m)?'<span class="tag">מחסן</span>':''}</td>
     <td><b class="t-ok" style="font-size:17px">${m.ready}</b></td>
     ${compCell(m,'sat')}${compCell(m,'mag')}${compCell(m,'head')}
     <td>${m.mgCap?fmt(m.mgReady,m.mgCap):'<span class="zero">—</span>'}</td><td>${m.mgCap?fmt(m.ngReady,m.mgCap):'<span class="zero">—</span>'}</td>
@@ -704,7 +696,7 @@ function macroTable(ms){
    <td ${L}>${s(m=>m.mgReady)} / ${s(m=>m.mgCap)}</td><td ${L}>${s(m=>m.ngReady)} / ${s(m=>m.mgCap)}</td>
    <td class="t-fault">${s(m=>m.b.fault)}</td><td class="t-lost">${s(m=>m.b.lost)}</td>${sapAny?`<td class="t-sap">${s(m=>m.b.sap)}</td>`:''}<td>${s(m=>m.b.missing)}</td><td>${s(m=>m.b.caseoff)}</td><td ${L}>${s(m=>m.cases-m.badCases)} / ${s(m=>m.cases)}</td></tr>`};
   const act=ms.filter(m=>!isEm(m)),emg=ms.filter(isEm);
-  const foot=emg.length&&act.length?footRow('סה״כ ניידות פעילות',act)+footRow('סה״כ כולל ניידת חירום',ms):footRow('סה״כ ארגוני',ms);
+  const foot=emg.length&&act.length?footRow('סה״כ ניידות פעילות',act)+footRow('סה״כ כולל מחסן',ms):footRow('סה״כ ארגוני',ms);
   return `<div class="tw"><table><thead><tr>
    ${th('ניידת','לחיצה על ניידת פותחת את התצוגה הפרטנית שלה')}
    ${th('ערכות רובאי תקינות','כמה ערכות רובאי שלמות אפשר להוציא: המינימום בין סאטים, מחסניות וחיישני ראש תקינים')}
@@ -764,14 +756,14 @@ function card(m){
   const mgs=m.mgCap?`<div class="mgs">${mgBlock('מאג',m.cnt_mg.a,m.cnt_mg.m,m.mgCap,m.mgReady)}${mgBlock('נגב 7',m.cnt_ng.a,m.cnt_ng.m,m.mgCap,m.ngReady,true)}</div>`:'';
   const cs=m.cases?`<div class="cases ${m.caseLvl}"><span>מזוודות תקינות</span><span class="num ltr"><b>${m.cases-m.badCases}</b> / ${m.cases}</span></div>${m.badCases?`<div class="offnote">תקולה: ${esc(badList(m))}</div>`:''}`:'';
   const pills=COMP.map(([k,n,pl])=>{const need=m.cap-okOf(m.cnt[k]);return `<span class="chip ${need?'red':'green'}${need&&m.limit.includes(n)?' lim':''}">${pl} <span class="num">${need}</span></span>`}).join('');
-  return `<article class="card"><div class="ch"><span>${mbadge(m.id)}${isEm(m)?'<span class="tag">חירום</span>':''}</span>${pill(m)}</div>
+  return `<article class="card"><div class="ch"><span>${mbadge(m.id)}${isEm(m)?'<span class="tag">מחסן</span>':''}</span>${pill(m)}</div>
     <div data-pop="${m.id}" data-pm="ready" tabindex="0" style="cursor:help">${gauge(m)}</div>
     <div class="pills"><span>בעייתיים:</span>${pills}</div>
     <div class="gap">${m.cap>m.ready?`<span data-tip="${esc(LIM_TIP)}" style="cursor:help">המגביל: <b>${esc(m.limit.join(', '))}</b> ⓘ</span>`:'כל הערכות מוכנות'}</div>
     <div class="rows">${COMP.map(([k,n])=>compRow(m,k,n)).join('')}</div>${mgs}${cs}</article>`;
 }
 const DEFS=[
- ['תקן','כמה רכיבים מכל סוג הניידת אמורה להחזיק: 120 בניידות 01–08 ו־60 בניידת חירום 09. 6 ערכות מאג ו־6 ערכות נגב 7 בניידות 01–08.'],
+ ['תקן','כמה רכיבים מכל סוג הניידת אמורה להחזיק: 120 בניידות 01–08 ו־60 במחסן (ניידת 09). 6 ערכות מאג ו־6 ערכות נגב 7 בניידות 01–08.'],
  ['ערכת רובאי','שלושה רכיבים שיחד הם ערכה אחת: סאט לייזר, מחסנית וחיישן ראש.'],
  ['ערכות רובאי תקינות','המספר הקטן ביותר מבין שלושת הרכיבים התקינים. למשל 120 חיישנים, 118 מחסניות ו־112 סאטים תקינים נותנים 112 ערכות.'],
  ['מגביל (צוואר בקבוק)','הרכיב שיש ממנו הכי מעט תקינים בניידת. הוא קובע כמה ערכות שלמות אפשר להרכיב. תיקון רכיב אחר לא מוסיף ערכות עד שהמגביל יושלם. הסבר מלא עם דוגמה מופיע מתחת לטבלת הסיכום.'],
@@ -781,7 +773,7 @@ const DEFS=[
  ['חסרים (לא קיים)','עמדה ריקה בניידת, או רכיב ללא סיריאלי תקין.'],
  ['ערכת מאג','בנויה משני גופים נפרדים: סאט לייזר ומחסנית. אפשר לצרף כל סאט תקין לכל מחסנית תקינה, גם מעמדות שונות. לכן מספר הערכות הוא הנמוך מבין השניים: 5 סאטים תקינים ו־5 מחסניות תקינות נותנים 5 ערכות, גם אם הסאט התקול בעמדה 4 והמחסנית התקולה בעמדה 5.'],
  ['יחידת נגב 7','יחידה אחת. אם הסאט או המחסנית תקולים, כל היחידה לא בשימוש, ואי אפשר להחליף רכיבים בין יחידות. מספר היחידות התקינות הוא מספר העמדות ששני הרכיבים בהן תקינים.'],
- ['ניידת חירום','ניידת 09. נספרת במלאי ובטבלאות, ובסיכום מוצג גם סה״כ הניידות הפעילות 01–08 בנפרד.'],
+ ['מחסן','ניידת 09 היא המחסן. נספרת במלאי ובטבלאות, ובסיכום מוצג גם סה״כ הניידות הפעילות 01–08 בנפרד.'],
  ['מה חסר להשלמת תקן','התקן פחות הרכיבים התקינים, לכל סוג רכיב בנפרד. מתחת למספר מופיעה הסיבה: חסר, אובדן, תקול ועוד.'],
  ['מזוודה לא בשימוש','מזוודה שהסטטוס שלה אינו תקין (תקול, מושבת, בתיקון). כל מה שבתוכה לא בשימוש: 30 רכיבים תקינים בתוכה נחשבים חסרים, ולכן יכולות להיות חסרות עד 30 ערכות. בערכות מאג ונגב 7 המזוודה מכילה את כל 6 הערכות.'],
  ['מזוודת טעינה','מזוודות מאג, נגב 7, מחסניות וחיישני ראש. תקלת טעינה בהן משביתה את כל מה שבתוכן. מזוודת סאטים לא מטעינה.'],
@@ -793,7 +785,7 @@ function renderMacro(ms){
   <section class="sec"><h2>דירוג ניידות ותעדוף תיקון</h2>${rankPanels(ms)}</section>
   <section class="sec"><h2>טבלת סיכום מלאי ארגוני — כלל הניידות</h2>
     <div class="sortbar"><span>מיון:</span>${sb('ready','הכי הרבה ערכות תקינות')}${sb('gap','הכי הרבה חוסר')}${sb('id','לפי מספר ניידת')}</div>
-    <p class="hint">הרכיב המגביל בכל ניידת מסומן בצהוב (ההסבר מתחת לטבלה). לחיצה על ניידת פותחת את מבט המיקרו שלה, עם פריסת המזוודות.</p>${macroTable(ms)}${limitPanel(ms)}</section>
+    <p class="hint">הרכיב המגביל בכל ניידת מסומן בצהוב. לחיצה על ניידת פותחת את מבט המיקרו שלה, עם פריסת המזוודות.</p>${macroTable(ms)}</section>
   <section class="sec"><h2>מה חסר להשלמת התקן</h2>
     <p class="hint">הניידות ממוינות לפי החוסר, מהגדול לקטן. כל מספר הוא כמה רכיבים תקינים צריך להוסיף כדי שהניידת תגיע לתקן מלא. מתחת למספר מופיעה הסיבה לחוסר.</p>${needTable(ms)}</section>
   <section class="sec"><h2>מד מוכנות לכל ניידת</h2>
@@ -865,7 +857,7 @@ function needPanel(m){
 function renderMicro(m,o){o=o||{};
   const ks=kpis([m]);
   return `${o.noHead?'':'<div><a class="back" href="#maint">← כל הניידות באחזקה (תצוגת מקרו)</a></div>'}
-  ${o.noHead?'':`<div class="ch" style="justify-content:flex-start;gap:12px">${mbadge(m.id,{big:true,link:false})}${isEm(m)?'<span class="tag" style="font-size:14px">ניידת חירום</span>':''}${pill(m)}</div>`}
+  ${o.noHead?'':`<div class="ch" style="justify-content:flex-start;gap:12px">${mbadge(m.id,{big:true,link:false})}${isEm(m)?'<span class="tag" style="font-size:14px">מחסן</span>':''}${pill(m)}</div>`}
   ${medBar(m)}
   <section class="kpis">${ks}</section>
   ${needPanel(m)}${bankPanel(m)}${faultTimes(m)}${fmtPanel(m)}
@@ -1324,7 +1316,7 @@ function homeTable(ids){
     const v=FLEET.find(x=>x.id===id),m=DATA.find(x=>x.id===id),k=LKEY[overall(id)];
     const fcell=!sf?'':v?`<td class="l${v.lvl}">${fpillK(v.alert)}</td><td class="why">${esc(v.why)}</td>`:`<td colspan="2"><span class="zero">אין נתוני רכב</span></td>`;
     const mcell=!sm?'':m?`<td class="l${LV[m.alert]}"><b class="num">${m.ready}</b> / ${m.cap}<small>${m.cap>m.ready?'מגביל: '+esc(m.limit.join(', ')):'בתקן מלא'}</small></td><td class="${m.badCases?'l'+(m.caseLvl==='crit'?3:2):''}">${m.cases?fmt(m.cases-m.badCases,m.cases):'<span class="zero">—</span>'}${m.badCases?`<small>${esc(badList(m))}</small>`:''}</td>`:`<td colspan="2"><span class="zero">אין נתוני אחזקה</span></td>`;
-    return `<tr><td>${mbadge(id,{href:'#v'+id})}${m&&isEm(m)?'<span class="tag">חירום</span>':v?`<span class="tag">${esc(v.type)}</span>`:''}</td><td>${fpillK(k)}</td>${fcell}${mcell}</tr>`;
+    return `<tr><td>${mbadge(id,{href:'#v'+id})}${m&&isEm(m)?'<span class="tag">מחסן</span>':v?`<span class="tag">${esc(v.type)}</span>`:''}</td><td>${fpillK(k)}</td>${fcell}${mcell}</tr>`;
   }).join('');
   return `<div class="tw"><table><thead><tr>${th('ניידת')}${th('סטטוס כולל')}${sf?th('רכב')+th('מה דורש תשומת לב ברכב'):''}${sm?th('ערכות רובאי תקינות')+th('מזוודות תקינות'):''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -1366,7 +1358,7 @@ function renderVehicle(id){
   if(!((sf&&v)||(sm&&m)))return `<div><a class="back" href="#home">← חזרה לדף הבית</a></div><div class="panel"><h3>לא נמצאו נתונים לניידת ${esc(id)}</h3><p class="hint" style="margin:0">בדוק שהניידת מופיעה בקובץ, </p></div>`;
   const pills=(sf&&v?`<span class="lbl">רכב</span>${fpillK(v.alert)}`:'')+(sm&&m?`<span class="lbl">אחזקה</span>${pill(m)}`:'');
   let h=`<div><a class="back" href="#home">← חזרה לדף הבית</a></div>
-   <div class="ch" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${mbadge(id,{big:true,link:false})}${v?`<span class="tag" style="font-size:14px">${esc(v.type)}</span>`:''}${m&&isEm(m)?'<span class="tag" style="font-size:14px">ניידת חירום</span>':''}${pills}</div>`;
+   <div class="ch" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${mbadge(id,{big:true,link:false})}${v?`<span class="tag" style="font-size:14px">${esc(v.type)}</span>`:''}${m&&isEm(m)?'<span class="tag" style="font-size:14px">מחסן</span>':''}${pills}</div>`;
   if(sf)h+=v?fleetVehicle(v):`<section class="sec"><div class="sh"><h2>רכב</h2></div><p class="hint">אין נתוני רכב לניידת ${esc(id)} בקובץ הרכבים.</p></section>`;
   if(sm)h+=m?`<div class="sh domh"><h2>אחזקה (מגנט)</h2></div>`+renderMicro(m,{noHead:true}):`<section class="sec"><div class="sh"><h2>אחזקה (מגנט)</h2></div><p class="hint">אין נתוני אחזקה לניידת ${esc(id)} בקובץ המגנט.</p></section>`;
   return h;
@@ -1416,7 +1408,7 @@ function route(keep){
   const cur=view==='mmicro'?'maint':view==='veh'?'':view==='dpilot'?'drones':view;
   const tabs=[['home','דף בית']];if(SF())tabs.push(['fleet','רכבים']);if(SM())tabs.push(['maint','אחזקה (מגנט)']);if(SD())tabs.push(['dept','ציוד מחלקתי']);if(SR())tabs.push(['drones','רחפנים']);
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<a href="#${k}"${cur===k?' aria-current="page"':''}>${l}</a>`).join('');
-  const lg=(view==='home'||view==='fleet'||view==='dept'||view==='drones'||view==='dpilot')?lvLegend:(view==='maint'||view==='mmicro')?legend(DATA):SCOPE==='fleet'?lvLegend:SCOPE==='maint'?legend(DATA):lvLegend+'<span class="lbl">|</span>'+legend(DATA);
+  const lg=view==='home'?'':(view==='fleet'||view==='dept'||view==='drones'||view==='dpilot')?lvLegend:(view==='maint'||view==='mmicro')?legend(DATA):SCOPE==='fleet'?lvLegend:SCOPE==='maint'?legend(DATA):lvLegend+'<span class="lbl">|</span>'+legend(DATA);
   $('#legend').innerHTML=lg;
   $('#mleg').innerHTML='<span class="lbl">הניידת שלי:</span>'+ids.map(x=>mbadge(x,{short:true,href:'#v'+x})).join('');
   if(!keep)window.scrollTo(0,0);
@@ -1677,7 +1669,7 @@ function bankPanel(m){
   const dup=m.dups.length?`<p class="offnote">זוהה מספר סידורי כפול: ${m.dups.map(d=>`<button type="button" class="dupbtn ltr" data-dup="${esc(d.sn)}">${esc(d.sn)}</button> ${d.self?'מופיע ביותר מעמדה אחת בניידת הזו':'רשום גם בניידת '+d.other.join(', ')}`).join(' · ')}.</p>`:'';
   const sw=(m.swaps||[]).slice(0,5).map(x=>`<li>${x.part?(x.k==='mg'?'מאג':'נגב 7')+' ערכה '+x.p+' '+(x.part==='A'?'סאט לייזר':'מחסנית'):({head:'חיישן ראש',sat:'סאט',mag:'מחסנית'})[x.k]+' '+x.p}: <span class="ltr">${esc(x.o||'לא רשום')}</span> ← <span class="ltr">${esc(x.n)}</span> · ${new Date(x.t).toLocaleDateString('he-IL')}</li>`).join('');
   return `<div class="panel"><h3>בנק הציוד של ניידת ${m.id}</h3><div class="meta" style="display:flex;flex-wrap:wrap;gap:6px">${chips}</div>
-   <p class="hint" style="margin:0">לכל ניידת בנק קבוע: ${BANK_STD} סאט לייזר, ${BANK_STD} חיישני ראש, ${BANK_STD} מחסניות, ו־${BANK_KIT} ערכות מאג ונגב 7. עריכה משנה רק סטטוס של עמדה קיימת בניידת. אי אפשר להוסיף, להסיר או להעביר רכיב בין ניידות.${isEm(m)?' ניידת חירום: התקן שלה לפי הקובץ.':''}</p>${dup}${sw?`<h4 style="margin:8px 0 2px">החלפות רכיבים אחרונות</h4><ul style="margin:0;padding-inline-start:18px">${sw}</ul>`:''}</div>`;
+   <p class="hint" style="margin:0">לכל ניידת בנק קבוע: ${BANK_STD} סאט לייזר, ${BANK_STD} חיישני ראש, ${BANK_STD} מחסניות, ו־${BANK_KIT} ערכות מאג ונגב 7. עריכה משנה רק סטטוס של עמדה קיימת בניידת. אי אפשר להוסיף, להסיר או להעביר רכיב בין ניידות.${isEm(m)?' מחסן: התקן שלה לפי הקובץ.':''}</p>${dup}${sw?`<h4 style="margin:8px 0 2px">החלפות רכיבים אחרונות</h4><ul style="margin:0;padding-inline-start:18px">${sw}</ul>`:''}</div>`;
 }
 function faultTimes(m){
   const L=[];
