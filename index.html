@@ -524,7 +524,7 @@ function build(rows,sns,ed){
     Object.entries(e.sn||{}).forEach(([key,v])=>{const a=key.split(':');
       if(a.length===3&&(a[0]==='mg'||a[0]==='ng')&&m.kits.some(x=>String(x.pos)===a[1])){m.sn.kits={...(m.sn.kits||{})};const arr=(m.sn.kits[a[1]]||[null,null,null,null]).slice();arr[(a[0]==='mg'?0:2)+(a[2]==='M'?1:0)]=v.v;m.sn.kits[a[1]]=arr;return}
       if(a.length===2&&m.sn[a[0]]&&m.raw[a[0]]&&Object.prototype.hasOwnProperty.call(m.raw[a[0]],a[1]))m.sn[a[0]][a[1]]=v.v});
-    m.swaps=e.swap||[];
+    m.swaps=e.swap||[];m.lf={...(e.lf||{})};
     m.base={sat:{...m.raw.sat},mag:{...m.raw.mag},head:{...m.raw.head}};m.ts={sat:{},mag:{},head:{}};m.kts={};
     m.kits.forEach(k=>{k.b={mgA:k.mgA,mgM:k.mgM,ngA:k.ngA,ngM:k.ngM}});
     m.suit.forEach(x=>{x.bst=x.st;const v=(e.su||{})[SUIT[x.type]+':'+Number(x.num)];if(v){x.st=v.s;x.why=v.why;x.t=v.t;x.edited=1}x.off=x.st!=='תקין'&&x.why!=='other'});
@@ -891,7 +891,7 @@ function renderMacro(ms){
     <div class="grid">${ms.map(card).join('')}</div></section>
   <section class="sec"><h2>מה חסר להשלמת התקן</h2>
     <p class="hint">הניידות ממוינות לפי החוסר, מהגדול לקטן. כל מספר הוא כמה רכיבים תקינים צריך להוסיף כדי שהניידת תגיע לתקן מלא. מתחת למספר מופיעה הסיבה לחוסר.</p>${needTable(ms)}</section>
-  ${devSection(ms)}`;
+  ${lossPanel(ms)}${devSection(ms)}`;
 }
 
 /* ---------- micro ---------- */
@@ -909,7 +909,7 @@ function rifleSection(m,k,name,charging){
       const s=m.st[k][p]||'עמדה ריקה';if(s==='תקין')okb++;
       const isOff=s==='מזוודה לא בשימוש';if(isOff)offb++;
       const sn=m.sn[k]&&m.sn[k][p];
-      sq+=`<div data-it="${m.id}|${k}|${p}" role="button" tabindex="0" class="sq${isOff?' off':''}${s==='עמדה ריקה'?' noloss':''}" style="${cv(info(s).c)}" ${MEDIT?` data-mc="${m.id}|${k}|${p}"`:''} data-tip="${esc(name)} · עמדה ${p} · ${isOff?'רכיב תקין, אך המזוודה לא בשימוש':esc(info(s).label)}${tsTip(m.ts[k][p],s)}${sn?' · '+esc(sn):''}">${p}</div>`;
+      sq+=`<div data-it="${m.id}|${k}|${p}" role="button" tabindex="0" class="sq${isOff?' off':''}${s==='עמדה ריקה'?' noloss':''}" style="${cv(info(s).c)}" ${MEDIT?` data-mc="${m.id}|${k}|${p}"`:''} data-tip="${esc(name)} · עמדה ${p} · ${isOff?'רכיב תקין, אך המזוודה לא בשימוש':esc(info(s).label)}${s==='דוח אובדן'?((m.lf||{})[k+':'+p]?' · קובץ הדוח מצורף':' · אין קובץ דוח מצורף'):''}${tsTip(m.ts[k][p],s)}${sn?' · '+esc(sn):''}">${p}</div>`;
     }
     const su=suitFor(m,k,b+1);const down=su&&su.off;
     return `<div class="case ${down?'bad':''}"><div class="h"><div class="tl"><b>מזוודה ${b+1} (${a}–${z2})</b>${suitStatus(su)}${suitWhy(su)}${suitEditBtn(m,k,b+1)}</div><div class="meta"><span class="chip soft">תקינים <span class="ltr">${okb}/${z2-a+1}</span></span>${suitTag(su,charging)}</div>${down?`<div class="offnote">המזוודה לא בשימוש. ${offb} רכיבים תקינים בתוכה לא זמינים ונספרים כחסרים.</div>`:''}</div><div class="sqs">${sq}</div></div>`;
@@ -922,7 +922,7 @@ function kitSection(m,wk,label,A,Mg,ready,suType){
   const kits=m.kits.slice().sort((a,b)=>a.pos-b.pos).map(k=>{
     const a=k[wk+'A'],mm=k[wk+'M'];const full=a==='תקין'&&mm==='תקין';
     const sn=(m.sn.kits&&m.sn.kits[k.pos])||[];const off=wk==='mg'?0:2;
-    const part=(nm,s,n,pa)=>{const t=m.kts[wk+':'+k.pos+':'+pa];return `<div data-it="${m.id}|${wk}|${k.pos}|${pa}" role="button" tabindex="0" class="part-row${MEDIT?' ed':''}"${MEDIT?` data-mc="${m.id}|${wk}|${k.pos}|${pa}"`:''}><span class="pn">${nm}</span>${chip(s,FAULTY.has(s)&&t?' · '+since(t):'')}<span class="sn">${esc(n||'')}</span></div>`};
+    const part=(nm,s,n,pa)=>{const t=m.kts[wk+':'+k.pos+':'+pa];return `<div data-it="${m.id}|${wk}|${k.pos}|${pa}" role="button" tabindex="0" class="part-row${MEDIT?' ed':''}"${MEDIT?` data-mc="${m.id}|${wk}|${k.pos}|${pa}"`:''}><span class="pn">${nm}</span>${chip(s,FAULTY.has(s)&&t?' · '+since(t):'')}<span class="sn">${esc(n||'')}</span>${s==='דוח אובדן'?((m.lf||{})[wk+':'+k.pos+':'+pa]?'<span class="chip green">קובץ מצורף</span>':'<span class="chip soft">ללא קובץ</span>'):''}</div>`};
     const tag=one?`<span class="chip ${full?'green':'red'}">${full?'תקינה':'לא זמינה'}</span>`:'';
     return `<div class="kit ${full?'full':one?'part':'warnk'}"><div class="k"><span>${one?'יחידה':'ערכה'} ${k.pos}</span>${tag}</div>${part('סאט לייזר',a,sn[off],'A')}${part('מחסנית',mm,sn[off+1],'M')}</div>`;
   }).join('');
@@ -960,7 +960,7 @@ function renderMicro(m,o){o=o||{};
   ${o.noHead?'':`<div class="ch" style="justify-content:flex-start;gap:12px">${mbadge(m.id,{big:true,link:false})}${isEm(m)?'<span class="tag" style="font-size:14px">מחסן</span>':''}${pill(m)}</div>`}
   ${medBar(m)}
   <section class="kpis">${ks}</section>
-  ${needPanel(m)}${bankPanel(m)}${faultTimes(m)}${fmtPanel(m)}
+  ${needPanel(m)}${bankPanel(m)}${lossPanel([m])}${faultTimes(m)}${fmtPanel(m)}
   ${devPanel(m)}
   ${rifleSection(m,'mag','מחסניות',true)}${rifleSection(m,'head','חיישני ראש',true)}${rifleSection(m,'sat','סאטים',false)}
   ${m.mgCap?kitSection(m,'mg','ערכות מאג',m.cnt_mg.a,m.cnt_mg.m,m.mgReady,'mg')+kitSection(m,'ng','ערכות נגב 7',m.cnt_ng.a,m.cnt_ng.m,m.ngReady,'ng'):`<section class="sec"><div class="sh"><h2>מאג ונגב 7</h2></div><p class="hint">בניידת ${m.id} אין ערכות מאג ונגב 7 בתקן.</p></section>`}
@@ -1944,11 +1944,22 @@ function addFinds(){
 }
 const sheet=document.createElement('div');sheet.id='sheet';sheet.hidden=true;sheet.dir='rtl';document.body.appendChild(sheet);
 function showSheet(title,body){sheet.innerHTML=`<div class="shc" role="dialog" aria-modal="true"><h3>${title}</h3>${body}<button type="button" class="btn" data-close>סגירה</button></div>`;sheet.hidden=false;tip.style.opacity=0}
+function lossPanel(ms){
+  const R=[];allItems().forEach(x=>{if(x.s!=='דוח אובדן'||!ms.includes(x.m))return;R.push({x,f:(x.m.lf||{})[x.key.split('|').slice(1).join(':')]})});
+  if(!R.length)return '';
+  R.sort((a,b)=>(!!a.f-!!b.f)||a.x.key.localeCompare(b.x.key));
+  const w=R.filter(r=>r.f).length,wo=R.length-w;
+  const rows=R.map(({x,f})=>`<tr><td>${mbadge(x.m.id)}</td><td>${esc(x.name)}</td><td class="ltr" style="display:table-cell">${esc(x.sn||'—')}</td><td>${f?fbtn(f):`${fchip('אין קובץ','fault')}${MEDIT?` <button type="button" class="btn sm alt" data-mc="${x.key}">צרף קובץ</button>`:''}`}</td></tr>`).join('');
+  return `<section class="sec"><div class="sh"><h2>מעקב דוחות אובדן</h2><span class="chip blue">רכיבים עם דוח אובדן: ${R.length}</span><span class="chip green">עם קובץ: ${w}</span><span class="chip ${wo?'red':'soft'}">בלי קובץ: ${wo}</span></div>
+   <p class="hint">כל רכיב שמסומן חסר עם דוח אובדן, והאם צורף קובץ הדוח כהוכחה. כדי לצרף קובץ: בדף הניידת, "עריכת סטטוסים", לוחצים על הרכיב ובוחרים קובץ.</p>
+   <div class="tw"><table><thead><tr><th>ניידת</th><th>רכיב</th><th>מספר סידורי</th><th>קובץ הדוח</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
 function showItem(key){
   const L=allItems(),x=L.find(i=>i.key===key);if(!x)return;
   const d=sameSn(L,x.sn),others=d.filter(i=>i.key!==key);
   const rows=[['ניידת',x.m.id],['פריט',x.name],['מספר סידורי',x.sn?`<span class="ltr">${esc(x.sn)}</span>`:'לא רשום'],['סטטוס',esc(info(x.s).label)],['מזוודה',x.box]];
   if(FAULTY.has(x.s)&&x.t)rows.push(['עודכן לפני',since(x.t)]);
+  if(x.s==='דוח אובדן'){const f=(x.m.lf||{})[key.split('|').slice(1).join(':')];rows.push(['דוח אובדן',f?fbtn(f):'<span class="t-lost">אין קובץ מצורף</span>'])}
   showSheet(esc(where(x)),`<dl>${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${others.length?`<p class="offnote" style="margin:0">המספר הזה כפול. הוא רשום גם כאן (לחיצה תסמן):</p>${others.map(i=>hitHtml(i,d.length)).join('')}`:''}`);
 }
 function showDup(sn){const d=sameSn(allItems(),sn);showSheet(`<span class="ltr">${esc(sn)}</span> · מופיע ${d.length} פעמים`,d.map(x=>hitHtml(x,d.length)).join(''))}
@@ -2025,7 +2036,7 @@ const toRaw=(s,l)=>s==='חסר'?(l==='כן'?'דוח אובדן':'עמדה ריק
 function saveM(id,fn){
   const prev=JSON.stringify(MEDITS[id]||{});
   const cur=MEDITS[id]||(MEDITS[id]={});fn(cur);
-  ['c','cell','su','ch','sn'].forEach(k=>{if(cur[k]&&!Object.keys(cur[k]).length)delete cur[k]});
+  ['c','cell','su','ch','sn','lf'].forEach(k=>{if(cur[k]&&!Object.keys(cur[k]).length)delete cur[k]});
   rebuild();route(true);
   if(!DB){DBMSG='שמירה משותפת לא זמינה בתצוגה הזו. השינוי נשמר רק עד לרענון הדף.';route(true);return}
   const ref=DB.doc('maintEdits/'+id);
@@ -2047,14 +2058,19 @@ function editComp(id,k,p){
   const eRaw=kit?((MEDITS[id]||{}).c||{})[key]:((MEDITS[id]||{}).c||{})[key];
   const curRaw=eRaw?eRaw.s:base;const [s1,l1]=fromRaw(curRaw);
   openForm({title:`${name} · ניידת ${id}`,
-    hint:`הרכיב שייך לניידת ${id} בלבד ואי אפשר להעביר אותו לניידת אחרת. חסר + דוח אובדן קיים = אין צורך להשלים. חסר ללא דוח = יש להשלים.${t?' עודכן לפני '+since(t)+'.':''}`,
-    val:{s:s1,loss:s1==='חסר'?l1:'',cell:has?'תא תקול':'תקין',sn:''},
+    hint:`הרכיב שייך לניידת ${id} בלבד ואי אפשר להעביר אותו לניידת אחרת. חסר + דוח אובדן קיים = אין צורך להשלים. חסר ללא דוח = יש להשלים. אפשר לצרף את קובץ הדוח, והוא יופיע ליד הרכיב ובמעקב דוחות האובדן.${t?' עודכן לפני '+since(t)+'.':''}`,
+    val:{s:s1,loss:s1==='חסר'?l1:'',lfile:(m.lf||{})[key]||null,cell:has?'תא תקול':'תקין',sn:''},
     fields:[{k:'s',l:'סטטוס הרכיב',t:'select',opts:MST},
       {k:'loss',l:'האם קיים דוח אובדן לרכיב?',t:'select',opts:[['','בחר...'],['כן','יש דוח אובדן'],['לא','אין דוח אובדן']]},
+      {k:'lfile',l:'קובץ דוח האובדן (תמונה או PDF), הוכחה לרכיב הזה',t:'file'},
       {k:'cell',l:'התא של הרכיב במזוודה',t:'select',opts:[['תקין','תקין'],['תא תקול','תא תקול (הרכיב לא שמיש)']]}].concat([{k:'sn',l:`החלפת רכיב: מספר סידורי חדש (עכשיו: ${kit?(((m.sn.kits||{})[pos]||[])[(k==='mg'?0:2)+(p.split(':')[1]==='M'?1:0)]||'לא רשום'):((m.sn[k]||{})[p]||'לא רשום')})`,t:'text',ph:'ריק = בלי החלפה'}]),
     onSave:v=>{
+      if(v.s==='חסר'&&v.lfile&&!v.loss)v.loss='כן';
       if(v.s==='חסר'&&!v.loss){const l=document.querySelector('#fm [name=loss]');if(l)l.focus();return false}
-      saveM(id,e=>{e.c=e.c||{};e.cell=e.cell||{};
+      const curF=(m.lf||{})[key]||null,keepF=(v.s==='חסר'&&v.loss==='כן')?(v.lfile||null):null;
+      if(v.lfile&&!keepF&&(!curF||v.lfile.fid!==curF.fid))fileDelete(v.lfile);
+      if(curF&&(!keepF||keepF.fid!==curF.fid))fileDelete(curF);
+      saveM(id,e=>{e.c=e.c||{};e.cell=e.cell||{};if(keepF){e.lf=e.lf||{};e.lf[key]=keepF}else if(e.lf)delete e.lf[key];
         const nsn=(v.sn||'').trim().toUpperCase();
         const oldsn=kit?(((m.sn.kits||{})[pos]||[])[(k==='mg'?0:2)+(p.split(':')[1]==='M'?1:0)]||''):((m.sn[k]||{})[p]||'');
         if(nsn&&nsn!==oldsn){e.sn=e.sn||{};e.sn[key]={v:nsn,t:Date.now()};e.swap=[Object.assign({k,p:+(kit?pos:p),o:oldsn,n:nsn,t:Date.now()},kit?{part:p.split(':')[1]}:{})].concat(e.swap||[]).slice(0,30)}
@@ -2064,9 +2080,10 @@ function editComp(id,k,p){
       });}});
   const fm=document.querySelector('#fm form'),sel=fm.elements.s,ls=fm.elements.loss,lab=ls.closest('label');
   const msg=document.createElement('p');msg.className='hint';msg.style.margin='0';lab.after(msg);
-  const upd=()=>{const miss=sel.value==='חסר';lab.style.display=miss?'':'none';msg.style.display=miss?'':'none';
-    msg.innerHTML=ls.value==='כן'?'<b class="t-ok">יש דוח אובדן — הכל בסדר, אין צורך להשלים.</b>':ls.value==='לא'?'<b class="t-lost">אין דוח אובדן — יש להשלים את הרכיב.</b>':'<b class="t-fault">חסר רכיב: יש לציין אם קיים דוח אובדן.</b>'};
-  sel.onchange=()=>{if(sel.value==='חסר'&&s1!=='חסר')ls.value='';upd()};ls.onchange=upd;upd();
+  const fl=fm.querySelector('[name=lfile]').closest('.fld');
+  const upd=()=>{const miss=sel.value==='חסר';lab.style.display=miss?'':'none';fl.style.display=miss?'':'none';msg.style.display=miss?'':'none';
+    msg.innerHTML=ls.value==='כן'?'<b class="t-ok">יש דוח אובדן — הכל בסדר, אין צורך להשלים. מומלץ לצרף את קובץ הדוח כהוכחה.</b>':ls.value==='לא'?'<b class="t-lost">אין דוח אובדן — יש להשלים את הרכיב.</b>':'<b class="t-fault">חסר רכיב: יש לציין אם קיים דוח אובדן.</b>'};
+  sel.onchange=()=>{if(sel.value==='חסר'&&s1!=='חסר')ls.value='';upd()};ls.onchange=upd;fm.elements.lfile.onchange=()=>{if(fm.elements.lfile.files&&fm.elements.lfile.files[0]){ls.value='כן'}upd()};upd();
 }
 function editSuit(id,k,n){
   const m=DATA.find(x=>x.id===id);const su=m&&suitFor(m,k,Number(n));if(!su)return;
@@ -2383,8 +2400,10 @@ async function dx(path){
 const wr=(col,o)=>{const {id,...r}=o;return dw(col+'/'+id,r)};
 const wInv=()=>dw('inv/main',DR.inv);
 
-/* ---- העלאת קבצים (1.0.1): הקובץ נשמר בחלקים באוסף pilotFiles, תמונות מכווצות אוטומטית ---- */
+/* ---- העלאת קבצים (1.0.1): הקובץ נשמר בחלקים באוסף files, תמונות מכווצות אוטומטית ---- */
 const FMAX=3*1024*1024,FCH=700000;
+const fdb=()=>DR.db||DB;
+const FREG={};
 const fsize=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 function fileToB64(file){
   return new Promise((res,rej)=>{
@@ -2398,22 +2417,22 @@ function fileToB64(file){
   });
 }
 async function fileUpload(file){
-  if(!DR.db)throw new Error('שמירת נתונים לא זמינה בתצוגה הזו');
+  if(!fdb())throw new Error('שמירת נתונים לא זמינה בתצוגה הזו');
   if(!/^image\//.test(file.type)&&file.type!=='application/pdf')throw new Error('אפשר להעלות תמונה או קובץ PDF בלבד');
   if(file.type==='application/pdf'&&file.size>FMAX)throw new Error('קובץ ה-PDF גדול מדי ('+fsize(file.size)+'). המקסימום הוא 3 MB. אפשר לכווץ אותו או לשמור קישור');
   const r=await fileToB64(file);
   if(r.size>FMAX)throw new Error('הקובץ גדול מדי ('+fsize(r.size)+'). המקסימום הוא 3 MB');
-  const fid=uid(),n=Math.max(1,Math.ceil(r.d.length/FCH)),b=DR.db.batch();
-  for(let i=0;i<n;i++)b.set(DR.db.doc('pilotFiles/'+fid+'_'+i),{fid,i,d:r.d.slice(i*FCH,(i+1)*FCH)});
+  const fid=uid(),n=Math.max(1,Math.ceil(r.d.length/FCH)),b=fdb().batch();
+  for(let i=0;i<n;i++)b.set(fdb().doc('files/'+fid+'_'+i),{fid,i,d:r.d.slice(i*FCH,(i+1)*FCH)});
   await b.commit();
   return {fid,n,name:r.name,type:r.type,size:r.size};
 }
-async function fileDelete(m){if(!m||!m.fid||!DR.db)return;try{const b=DR.db.batch();for(let i=0;i<m.n;i++)b.delete(DR.db.doc('pilotFiles/'+m.fid+'_'+i));await b.commit()}catch(e){}}
+async function fileDelete(m){if(!m||!m.fid||!fdb())return;try{const b=fdb().batch();for(let i=0;i<m.n;i++)b.delete(fdb().doc('files/'+m.fid+'_'+i));await b.commit()}catch(e){}}
 function pilotFileList(p){const out=[];Object.values(p.steps||{}).forEach(e=>e&&e.file&&out.push(e.file));if(p.lic&&p.lic.file)out.push(p.lic.file);if(p.drone&&p.drone.file)out.push(p.drone.file);(p.docs||[]).forEach(d=>d&&d.file&&out.push(d.file));return out.filter(m=>m&&m.fid)}
-const fileMeta=fid=>{for(const p of DR.pilots){const m=pilotFileList(p).find(x=>x.fid===fid);if(m)return m}return null};
+const fileMeta=fid=>FREG[fid]||null;
 async function fileOpen(m){
   flash('טוען קובץ…');
-  try{const parts=await Promise.all(Array.from({length:m.n},(_,i)=>DR.db.doc('pilotFiles/'+m.fid+'_'+i).get()));
+  try{const parts=await Promise.all(Array.from({length:m.n},(_,i)=>fdb().doc('files/'+m.fid+'_'+i).get()));
     if(parts.some(x=>!x.exists))throw new Error('הקובץ לא נמצא');
     const bin=atob(parts.map(x=>x.data().d).join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
     const url=URL.createObjectURL(new Blob([u],{type:m.type}));
@@ -2422,7 +2441,7 @@ async function fileOpen(m){
     setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='';
   }catch(e){flash('פתיחת הקובץ נכשלה: '+((e&&e.message)||''),1)}
 }
-const fbtn=m=>m&&m.fid?`<button type="button" class="btn sm alt" data-pfile="${esc(m.fid)}">פתח קובץ: ${esc(m.name||'קובץ')} (${fsize(m.size||0)})</button>`:'';
+const fbtn=m=>m&&m.fid?(FREG[m.fid]=m,`<button type="button" class="btn sm alt" data-pfile="${esc(m.fid)}">פתח קובץ: ${esc(m.name||'קובץ')} (${fsize(m.size||0)})</button>`):'';
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pfile]');if(!b)return;const m=fileMeta(b.dataset.pfile);if(m)fileOpen(m)});
 
 /* ---- טופס מודאלי ---- */
