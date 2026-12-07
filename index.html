@@ -370,6 +370,9 @@ a.dcard:hover{border-color:var(--accent)}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}
 .fld input,.fld select,.fld textarea{font:inherit;font-weight:400;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);width:100%}
 .fma{display:flex;gap:8px;flex-wrap:wrap}
+.fld input[type=checkbox]{width:auto}
+.fld .fcur{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:400}
+.ferr{color:#b00020;font-size:13px;min-height:0}
 .stps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .stp{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;border-inline-start:4px solid var(--line)}
 .stp.done{border-inline-start-color:var(--ok)}.stp.doing{border-inline-start-color:var(--warn)}
@@ -2380,6 +2383,48 @@ async function dx(path){
 const wr=(col,o)=>{const {id,...r}=o;return dw(col+'/'+id,r)};
 const wInv=()=>dw('inv/main',DR.inv);
 
+/* ---- העלאת קבצים (1.0.1): הקובץ נשמר בחלקים באוסף pilotFiles, תמונות מכווצות אוטומטית ---- */
+const FMAX=3*1024*1024,FCH=700000;
+const fsize=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+function fileToB64(file){
+  return new Promise((res,rej)=>{
+    const done=(blob,name,type)=>{const r2=new FileReader();r2.onload=()=>res({d:String(r2.result).split(',')[1]||'',size:blob.size,name,type});r2.onerror=()=>rej(new Error('קריאת הקובץ נכשלה'));r2.readAsDataURL(blob)};
+    if(/^image\//.test(file.type)){
+      const url=URL.createObjectURL(file),img=new Image();
+      img.onload=()=>{const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?done(b,file.name.replace(/\.[^.]+$/,'')+'.jpg','image/jpeg'):rej(new Error('לא ניתן לעבד את התמונה')),'image/jpeg',0.78)};
+      img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('לא ניתן לקרוא את התמונה. נסו קובץ JPG או PNG'))};
+      img.src=url;
+    }else done(file,file.name,file.type||'application/pdf');
+  });
+}
+async function fileUpload(file){
+  if(!DR.db)throw new Error('שמירת נתונים לא זמינה בתצוגה הזו');
+  if(!/^image\//.test(file.type)&&file.type!=='application/pdf')throw new Error('אפשר להעלות תמונה או קובץ PDF בלבד');
+  if(file.type==='application/pdf'&&file.size>FMAX)throw new Error('קובץ ה-PDF גדול מדי ('+fsize(file.size)+'). המקסימום הוא 3 MB. אפשר לכווץ אותו או לשמור קישור');
+  const r=await fileToB64(file);
+  if(r.size>FMAX)throw new Error('הקובץ גדול מדי ('+fsize(r.size)+'). המקסימום הוא 3 MB');
+  const fid=uid(),n=Math.max(1,Math.ceil(r.d.length/FCH)),b=DR.db.batch();
+  for(let i=0;i<n;i++)b.set(DR.db.doc('pilotFiles/'+fid+'_'+i),{fid,i,d:r.d.slice(i*FCH,(i+1)*FCH)});
+  await b.commit();
+  return {fid,n,name:r.name,type:r.type,size:r.size};
+}
+async function fileDelete(m){if(!m||!m.fid||!DR.db)return;try{const b=DR.db.batch();for(let i=0;i<m.n;i++)b.delete(DR.db.doc('pilotFiles/'+m.fid+'_'+i));await b.commit()}catch(e){}}
+function pilotFileList(p){const out=[];Object.values(p.steps||{}).forEach(e=>e&&e.file&&out.push(e.file));if(p.lic&&p.lic.file)out.push(p.lic.file);if(p.drone&&p.drone.file)out.push(p.drone.file);(p.docs||[]).forEach(d=>d&&d.file&&out.push(d.file));return out.filter(m=>m&&m.fid)}
+const fileMeta=fid=>{for(const p of DR.pilots){const m=pilotFileList(p).find(x=>x.fid===fid);if(m)return m}return null};
+async function fileOpen(m){
+  flash('טוען קובץ…');
+  try{const parts=await Promise.all(Array.from({length:m.n},(_,i)=>DR.db.doc('pilotFiles/'+m.fid+'_'+i).get()));
+    if(parts.some(x=>!x.exists))throw new Error('הקובץ לא נמצא');
+    const bin=atob(parts.map(x=>x.data().d).join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([u],{type:m.type}));
+    const w=window.open(url,'_blank');
+    if(!w){const a=document.createElement('a');a.href=url;a.download=m.name||'file';document.body.appendChild(a);a.click();a.remove()}
+    setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='';
+  }catch(e){flash('פתיחת הקובץ נכשלה: '+((e&&e.message)||''),1)}
+}
+const fbtn=m=>m&&m.fid?`<button type="button" class="btn sm alt" data-pfile="${esc(m.fid)}">פתח קובץ: ${esc(m.name||'קובץ')} (${fsize(m.size||0)})</button>`:'';
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pfile]');if(!b)return;const m=fileMeta(b.dataset.pfile);if(m)fileOpen(m)});
+
 /* ---- טופס מודאלי ---- */
 function closeForm(){const e=document.getElementById('fm');if(e)e.remove()}
 function openForm(o){
@@ -2388,13 +2433,28 @@ function openForm(o){
     const v=val[x.k]==null?'':val[x.k];let inp;
     if(x.t==='select')inp=`<select name="${x.k}">${x.opts.map(([a,b])=>`<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
     else if(x.t==='textarea')inp=`<textarea name="${x.k}" rows="${x.rows||3}" placeholder="${esc(x.ph||'')}">${esc(v)}</textarea>`;
+    else if(x.t==='file'){const cur=val[x.k]&&val[x.k].fid?val[x.k]:null;return `<div class="fld">${esc(x.l)}${cur?`<span class="fcur">קובץ קיים: ${esc(cur.name||'קובץ')} (${fsize(cur.size||0)}) <label style="font-weight:400"><input type="checkbox" data-frm="${x.k}"> הסר</label></span>`:''}<input type="file" name="${x.k}" accept="image/*,application/pdf"><small style="font-weight:400;color:var(--muted)">תמונה (מכווצת אוטומטית) או PDF, עד 3 MB. אפשר לצלם ישירות מהטלפון.</small></div>`}
     else inp=`<input name="${x.k}" type="${x.t||'text'}" value="${esc(v)}" placeholder="${esc(x.ph||'')}"${x.t==='number'?' min="0" step="1"':''}${x.req?' required':''}>`;
     return `<label class="fld">${esc(x.l)}${inp}</label>`}).join('');
   const el=document.createElement('div');el.className='fm';el.id='fm';
-  el.innerHTML=`<form class="fmc" dir="rtl" lang="he"><h3>${esc(o.title)}</h3>${o.hint?`<p class="hint" style="margin:0">${esc(o.hint)}</p>`:''}${f}<div class="fma"><button class="btn" type="submit">שמור</button><button class="btn alt" type="button" data-fm="x">ביטול</button>${o.onDelete?'<button class="btn alt dng" type="button" data-fm="del">מחיקה</button>':''}</div></form>`;
+  el.innerHTML=`<form class="fmc" dir="rtl" lang="he"><h3>${esc(o.title)}</h3>${o.hint?`<p class="hint" style="margin:0">${esc(o.hint)}</p>`:''}${f}<div class="ferr" role="alert"></div><div class="fma"><button class="btn" type="submit">שמור</button><button class="btn alt" type="button" data-fm="x">ביטול</button>${o.onDelete?'<button class="btn alt dng" type="button" data-fm="del">מחיקה</button>':''}</div></form>`;
   document.body.appendChild(el);
   const form=el.firstChild;
-  form.onsubmit=async e=>{e.preventDefault();const v={};o.fields.forEach(x=>{const r=form.elements[x.k].value;v[x.k]=x.t==='number'?(r===''?0:Number(r)):r.trim()});const ok=await o.onSave(v);if(ok!==false)closeForm()};
+  form.onsubmit=async e=>{e.preventDefault();const v={},added=[],gone=[],sb=form.querySelector('button[type=submit]'),er=form.querySelector('.ferr');
+    er.textContent='';
+    try{
+      for(const x of o.fields){
+        if(x.t==='file'){const inp=form.elements[x.k],cur=val[x.k]&&val[x.k].fid?val[x.k]:null,rm=form.querySelector('[data-frm="'+x.k+'"]'),f=inp.files&&inp.files[0];
+          if(f){sb.disabled=true;sb.textContent='מעלה…';const m=await fileUpload(f);added.push(m);v[x.k]=m;if(cur)gone.push(cur)}
+          else if(rm&&rm.checked){v[x.k]=null;if(cur)gone.push(cur)}
+          else v[x.k]=cur;
+          continue}
+        const r=form.elements[x.k].value;v[x.k]=x.t==='number'?(r===''?0:Number(r)):r.trim();
+      }
+    }catch(err){er.textContent=(err&&err.message)||'ההעלאה נכשלה';sb.disabled=false;sb.textContent='שמור';added.forEach(fileDelete);return}
+    const ok=await o.onSave(v);
+    if(ok===false){added.forEach(fileDelete);sb.disabled=false;sb.textContent='שמור';return}
+    gone.forEach(fileDelete);closeForm()};
   let armed=false;
   el.addEventListener('click',async e=>{
     const b=e.target.closest('[data-fm]');
@@ -2408,7 +2468,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeForm()});
 /* ---- חישובים ---- */
 function pcalc(p){
   const s=p.steps||{};let done=0,touched=false;const noEv=[];
-  PSTEPS.forEach(x=>{const e=s[x.n];if(e&&e.st)touched=true;if(e&&e.st==='done'){done++;if(!e.ref&&!safeUrl(e.link))noEv.push(x.n)}});
+  PSTEPS.forEach(x=>{const e=s[x.n];if(e&&e.st)touched=true;if(e&&e.st==='done'){done++;if(!e.ref&&!safeUrl(e.link)&&!(e.file&&e.file.fid))noEv.push(x.n)}});
   const cur=PSTEPS.find(x=>!(s[x.n]&&s[x.n].st==='done'));
   const lvl=!touched?0:noEv.length?2:1;
   return {done,touched,noEv,cur,lvl,licensed:!!(s[10]&&s[10].st==='done'),all:done===PSTEPS.length};
@@ -2621,23 +2681,23 @@ function drPilot(id){
   if(!p)return `${drNav('pilots')}${drBanner()}<div class="panel"><p class="hint" style="margin:0">הרחפניסט לא נמצא.</p><a class="back" href="#drones-pilots">← חזרה לרשימה</a></div>`;
   const c=pcalc(p),s=p.steps||{},L=p.lic||{},D=p.drone||{},gaps=stepGaps(p),eq=pilotEq(p.id),pf=pilotFaults(p.id);
   const steps=PSTEPS.map(x=>{const e=s[x.n]||{},st=PST[e.st||'todo'];
-    const ev=[e.ref?`אסמכתא: <b>${esc(e.ref)}</b>`:'',safeUrl(e.link)?lnk(e.link,'פתח מסמך'):'',e.date?'תאריך: '+dd(e.date):''].filter(Boolean).join(' · ');
-    const miss=e.st==='done'&&!e.ref&&!safeUrl(e.link);
+    const ev=[e.ref?`אסמכתא: <b>${esc(e.ref)}</b>`:'',safeUrl(e.link)?lnk(e.link,'פתח מסמך'):'',e.file&&e.file.fid?fbtn(e.file):'',e.date?'תאריך: '+dd(e.date):''].filter(Boolean).join(' · ');
+    const miss=e.st==='done'&&!e.ref&&!safeUrl(e.link)&&!(e.file&&e.file.fid);
     const g=gaps[x.n]!=null?`<span class="chip soft">${gaps[x.n]} ימים מהשלב הקודם</span>`:'';
     return `<li class="stp ${e.st||'todo'}"><span class="sn1">${x.n}</span><div class="sbd"><b>${esc(x.t)}</b><small>איש קשר: ${stepContact(x.n)}</small><small>נדרש: ${esc(stepCfg(x.n).docs)||'—'}</small>${ev?`<small>${ev}</small>`:''}${e.note?`<small>${esc(e.note)}</small>`:''}</div><span>${fchip(st[0],st[1])}${miss?fchip('חסרה אסמכתא','fault'):''}${g}</span>${btn('stepEdit','עדכן',{id:p.id,n:x.n})}</li>`}).join('');
-  const docs=(p.docs||[]).map((d,i)=>`<tr><td>${esc(d.label)}</td><td>${dd(d.date)}</td><td>${esc(d.ref||'')||'<span class="zero">—</span>'}</td><td>${lnk(d.link,'פתח')||'<span class="zero">—</span>'}</td><td>${btn('docEdit','עריכה',{id:p.id,i})}</td></tr>`).join('');
+  const docs=(p.docs||[]).map((d,i)=>`<tr><td>${esc(d.label)}</td><td>${dd(d.date)}</td><td>${esc(d.ref||'')||'<span class="zero">—</span>'}</td><td>${[lnk(d.link,'פתח קישור'),fbtn(d.file)].filter(Boolean).join(' ')||'<span class="zero">—</span>'}</td><td>${btn('docEdit','עריכה',{id:p.id,i})}</td></tr>`).join('');
   const kp=kpi('שלבים שהושלמו',c.done,'/ '+PSTEPS.length,c.all?'סיים את כל השלבים':'','main')
    +`<a class="kpi" href="#drones-inv-${p.id}" style="text-decoration:none;color:inherit"><span class="l">ציוד תקין</span><span class="v ${eq.lvl>=2?(eq.lvl===3?'t-lost':'t-fault'):'t-ok'}">${eq.any?eq.ok:'—'}<small>${eq.any?'/ '+eq.tot:''}</small></span><span class="n">לטבלת המלאי האישית ←</span></a>`
    +`<a class="kpi" href="#drones-status" style="text-decoration:none;color:inherit"><span class="l">תקלות פתוחות</span><span class="v ${pf?'t-lost':'t-ok'}">${pf}</span><span class="n">לסטטוס תקינות ←</span></a>`;
   return `${drNav('pilots')}${drBanner()}<div><a class="back" href="#drones-pilots">← חזרה להסמכת רחפניסטים</a></div>
   <div class="sh"><h2>${esc(p.name)}</h2>${btn('pilotEdit','עריכת פרטים',{id:p.id})}</div>
   <section class="kpis">${kp}</section>
-  <div class="grid3"><div class="panel"><h3>רישיון</h3><p class="hint" style="margin:0">מספר רישיון: <b>${esc(L.no||'לא הוזן')}</b><br>תוקף: <b>${dd(L.expiry)}</b>${safeUrl(L.link)?'<br>'+lnk(L.link,'פתח את הרישיון'):''}</p></div>
-  <div class="panel"><h3>רחפן ואחריות</h3><p class="hint" style="margin:0">מספר סידורי: <b class="ltr">${esc(D.sn||'לא הוזן')}</b><br>אחריות עד: <b>${dd(D.warranty)}</b>${safeUrl(D.link)?'<br>'+lnk(D.link,'פתח מסמך אחריות'):''}</p></div></div>
+  <div class="grid3"><div class="panel"><h3>רישיון</h3><p class="hint" style="margin:0">מספר רישיון: <b>${esc(L.no||'לא הוזן')}</b><br>תוקף: <b>${dd(L.expiry)}</b>${safeUrl(L.link)?'<br>'+lnk(L.link,'פתח את הרישיון'):''}${L.file&&L.file.fid?'<br>'+fbtn(L.file):''}</p></div>
+  <div class="panel"><h3>רחפן ואחריות</h3><p class="hint" style="margin:0">מספר סידורי: <b class="ltr">${esc(D.sn||'לא הוזן')}</b><br>אחריות עד: <b>${dd(D.warranty)}</b>${safeUrl(D.link)?'<br>'+lnk(D.link,'פתח מסמך אחריות'):''}${D.file&&D.file.fid?'<br>'+fbtn(D.file):''}</p></div></div>
   <div class="sh"><h2>שלבי ההסמכה</h2>${btn('licEdit','רישיון ורחפן',{id:p.id})}</div>
   <ol class="stps">${steps}</ol>
   <div class="sh"><h2>קבצים ואסמכתאות נוספים</h2>${btn('docAdd','הוסף מסמך',{id:p.id})}</div>
-  <p class="hint">מבחן, אגרות, אחריות רחפן ועוד: שם, תאריך, מספר אסמכתא וקישור (למשל לתיקייה בדרייב).</p>
+  <p class="hint">מבחן, אגרות, אחריות רחפן ועוד: שם, תאריך, מספר אסמכתא, וקישור (למשל לדרייב) או קובץ שמעלים ישירות מהמכשיר.</p>
   ${docs?`<div class="tw"><table><thead><tr><th>מסמך</th><th>תאריך</th><th>אסמכתא</th><th>קישור</th><th></th></tr></thead><tbody>${docs}</tbody></table></div>`:'<p class="hint">אין עדיין מסמכים נוספים.</p>'}`;
 }
 
@@ -2811,18 +2871,18 @@ const opts=a=>a.map(x=>[x,x]);
 const pOpts=(blank)=>[['',blank||'—']].concat(sortP().map(p=>[p.id,p.name]));
 const DA={
   pilotAdd(){openForm({title:'רחפניסט חדש',fields:[{k:'name',l:'שם',req:1}],onSave:async v=>{if(!v.name)return false;return wr('pilots',{id:uid(),name:v.name,steps:{},docs:[]})}})},
-  pilotEdit(d){const p=DR.pilots.find(x=>x.id===d.id);openForm({title:'פרטי רחפניסט',val:p,fields:[{k:'name',l:'שם',req:1},{k:'note',l:'הערות',t:'textarea'}],onSave:v=>wr('pilots',{...p,name:v.name,note:v.note}),onDelete:async()=>{await dx('pilots/'+p.id);location.hash='drones-pilots'}})},
+  pilotEdit(d){const p=DR.pilots.find(x=>x.id===d.id);openForm({title:'פרטי רחפניסט',val:p,fields:[{k:'name',l:'שם',req:1},{k:'note',l:'הערות',t:'textarea'}],onSave:v=>wr('pilots',{...p,name:v.name,note:v.note}),onDelete:async()=>{const fl=pilotFileList(p);if(await dx('pilots/'+p.id))fl.forEach(fileDelete);location.hash='drones-pilots'}})},
   stepEdit(d){const p=DR.pilots.find(x=>x.id===d.id),x=PSTEPS[d.n-1],e=(p.steps||{})[x.n]||{};
-    openForm({title:'שלב '+x.n+': '+x.t,hint:'אסמכתא נדרשת: '+x.doc,val:{st:e.st||'todo',...e},fields:[{k:'st',l:'סטטוס',t:'select',opts:Object.entries(PST).map(([k,v])=>[k,v[0]])},{k:'date',l:'תאריך',t:'date'},{k:'ref',l:'מספר אסמכתא / אישור'},{k:'link',l:'קישור למסמך (https://…)',t:'url',ph:'https://'},{k:'note',l:'הערה',t:'textarea'}],
-      onSave:v=>{const o=clone(p);o.steps=o.steps||{};o.steps[x.n]=v;return wr('pilots',o)}})},
+    openForm({title:'שלב '+x.n+': '+x.t,hint:'אסמכתא נדרשת: '+x.doc,val:{st:e.st||'todo',...e},fields:[{k:'st',l:'סטטוס',t:'select',opts:Object.entries(PST).map(([k,v])=>[k,v[0]])},{k:'date',l:'תאריך',t:'date'},{k:'ref',l:'מספר אסמכתא / אישור'},{k:'link',l:'קישור למסמך (https://…)',t:'url',ph:'https://'},{k:'file',l:'או העלאת קובץ מהמכשיר',t:'file'},{k:'note',l:'הערה',t:'textarea'}],
+      onSave:v=>{const o=clone(p);o.steps=o.steps||{};if(!v.file)delete v.file;o.steps[x.n]=v;return wr('pilots',o)}})},
   licEdit(d){const p=DR.pilots.find(x=>x.id===d.id),L=p.lic||{},D=p.drone||{};
-    openForm({title:'רישיון ורחפן',val:{no:L.no,expiry:L.expiry,llink:L.link,sn:D.sn,warranty:D.warranty,dlink:D.link},fields:[{k:'no',l:'מספר רישיון'},{k:'expiry',l:'תוקף הרישיון',t:'date'},{k:'llink',l:'קישור לרישיון',t:'url'},{k:'sn',l:'מספר סידורי של הרחפן'},{k:'warranty',l:'אחריות רחפן עד',t:'date'},{k:'dlink',l:'קישור למסמך האחריות',t:'url'}],
-      onSave:v=>{const o=clone(p);o.lic={no:v.no,expiry:v.expiry,link:v.llink};o.drone={sn:v.sn,warranty:v.warranty,link:v.dlink};return wr('pilots',o)}})},
+    openForm({title:'רישיון ורחפן',val:{no:L.no,expiry:L.expiry,llink:L.link,lfile:L.file,sn:D.sn,warranty:D.warranty,dlink:D.link,dfile:D.file},fields:[{k:'no',l:'מספר רישיון'},{k:'expiry',l:'תוקף הרישיון',t:'date'},{k:'llink',l:'קישור לרישיון',t:'url'},{k:'lfile',l:'או העלאת קובץ הרישיון',t:'file'},{k:'sn',l:'מספר סידורי של הרחפן'},{k:'warranty',l:'אחריות רחפן עד',t:'date'},{k:'dlink',l:'קישור למסמך האחריות',t:'url'},{k:'dfile',l:'או העלאת קובץ האחריות',t:'file'}],
+      onSave:v=>{const o=clone(p);o.lic={no:v.no,expiry:v.expiry,link:v.llink};o.drone={sn:v.sn,warranty:v.warranty,link:v.dlink};if(v.lfile)o.lic.file=v.lfile;if(v.dfile)o.drone.file=v.dfile;return wr('pilots',o)}})},
   docAdd(d){DA._doc(d.id,-1)},docEdit(d){DA._doc(d.id,+d.i)},
   _doc(id,i){const p=DR.pilots.find(x=>x.id===id),cur=i>=0?(p.docs||[])[i]:{};
-    openForm({title:i>=0?'עריכת מסמך':'מסמך חדש',val:cur,fields:[{k:'label',l:'שם המסמך (מבחן, אגרה, אחריות…)',req:1},{k:'date',l:'תאריך',t:'date'},{k:'ref',l:'מספר אסמכתא'},{k:'link',l:'קישור',t:'url',ph:'https://'}],
-      onSave:v=>{const o=clone(p);o.docs=o.docs||[];if(i>=0)o.docs[i]=v;else o.docs.push(v);return wr('pilots',o)},
-      onDelete:i>=0?async()=>{const o=clone(p);o.docs.splice(i,1);await wr('pilots',o)}:null})},
+    openForm({title:i>=0?'עריכת מסמך':'מסמך חדש',val:cur,fields:[{k:'label',l:'שם המסמך (מבחן, אגרה, אחריות…)',req:1},{k:'date',l:'תאריך',t:'date'},{k:'ref',l:'מספר אסמכתא'},{k:'link',l:'קישור',t:'url',ph:'https://'},{k:'file',l:'או העלאת קובץ מהמכשיר',t:'file'}],
+      onSave:v=>{const o=clone(p);o.docs=o.docs||[];if(!v.file)delete v.file;if(i>=0)o.docs[i]=v;else o.docs.push(v);return wr('pilots',o)},
+      onDelete:i>=0?async()=>{const o=clone(p);const gone=o.docs[i]&&o.docs[i].file;o.docs.splice(i,1);if(await wr('pilots',o)!==false)fileDelete(gone)}:null})},
   /* מלאי */
   invCell(d){const inv=DR.inv,it=inv.items.find(x=>x.id===d.i),q=((inv.q||{})[d.p]||{})[d.i]||[it.std,0];
     openForm({title:it.n+' · '+pname(d.p),hint:'תקן: '+it.std,val:{h:q[0],b:q[1]},fields:[{k:'h',l:'כמה יש',t:'number'},{k:'b',l:'מתוכם שבורים',t:'number'}],
