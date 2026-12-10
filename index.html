@@ -370,6 +370,7 @@ a.dcard:hover{border-color:var(--accent)}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}
 .fld input,.fld select,.fld textarea{font:inherit;font-weight:400;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);width:100%}
 .fma{display:flex;gap:8px;flex-wrap:wrap}
+.pen{padding:2px 9px;font-size:15px;line-height:1.3}
 .wnlink{background:none;border:0;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;padding:0}
 .wn{position:fixed;z-index:70;width:min(330px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-top:4px solid #f47727;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:12px 14px;display:none;flex-direction:column;gap:6px;direction:rtl}
 .wn.on{display:flex}
@@ -716,8 +717,8 @@ function devSeed(id,k){const n=parseInt(id,10);
 }
 function devRaw(id,k){
   const e=((MEDITS[id]||{}).dev||{})[k]||{},b=devSeed(id,k);
-  const d={ifa:b.ifa||null,tab:b.tab||'',st:b.st||'',ver:b.ver||'',srv:b.srv||''};Object.assign(d,e);
-  d.exists=Object.keys(b).length>0||!!(e.ifa||e.tab||e.st||e.ver||e.srv);
+  const d={ifa:b.ifa||null,tab:b.tab||'',st:b.st||'',ver:b.ver||'',srv:b.srv||'',phone:''};Object.assign(d,e);
+  d.exists=Object.keys(b).length>0||!!(e.ifa||e.tab||e.st||e.ver||e.srv||e.phone);
   d.name=k==='t1'?(d.tab||'טאבלט'):(d.ifa?'IFA '+d.ifa:'IFA ללא מספר');
   d.unusable=d.srv==='גיופרינג'&&GEO_UNUSABLE;
   return d;
@@ -746,6 +747,8 @@ function devCell(m){
 function devFoot(list){
   const L=devOn(list).flatMap(m=>devList(m));return `<td class="ltr" style="display:table-cell">${L.filter(x=>x.lvl===1).length} / ${L.length}</td>`;
 }
+const telHref=n=>'tel:'+String(n||'').replace(/[^\d+]/g,'');
+const phoneHtml=n=>n?`<a class="ltr" href="${esc(telHref(n))}" data-tip="לחיצה מחייגת למכשיר"><b>${esc(n)}</b></a>`:'<span class="zero">לא הוזן</span>';
 const devChip=(lvl,t)=>fchip(t,lvl===3?'lost':lvl===2?'fault':lvl===1?'ok':'nosn');
 function devSection(ms){
   const lt=devLatestVer(),vs=devOn(ms).map(m=>({m,L:devList(m)})).filter(x=>x.L.length);
@@ -756,15 +759,18 @@ function devSection(ms){
   const kp=kpi('IFA',ph.length,'','בכלל הניידות','main')+kpi('טאבלטים',tb.length)+kpi('תקינים לשימוש',`<span class="t-ok">${all.filter(d=>d.lvl===1).length}</span>`,'/ '+all.length)+kpi('דורשים עדכון',`<span class="${all.some(d=>d.outdated)?'t-fault':'t-ok'}">${all.filter(d=>d.outdated).length}</span>`,'',lt?'הגרסה האחרונה: '+lt:'')+kpi('לא שמישים',`<span class="${all.some(d=>d.unusable)?'t-lost':'t-ok'}">${all.filter(d=>d.unusable).length}</span>`,'','שרת גיופרינג');
   const todo=[['דורשים עדכון גרסה',all.filter(d=>d.outdated)],['לא שמישים (שרת גיופרינג)',all.filter(d=>d.unusable)],['לא נמצאו',all.filter(d=>d.st==='חסר')]].filter(x=>x[1].length);
   const todoHtml=todo.length?`<div class="panel"><h3>את מי צריך לעדכן ולטפל</h3>${todo.map(([h,l])=>`<p style="margin:0"><b>${h}:</b> ${l.map(d=>`${esc(d.name)} <span class="hint">(ניידת ${esc(d.id)})</span>`).join(', ')}</p>`).join('')}</div>`:'<div class="panel"><p class="t-ok" style="margin:0;font-weight:500">כל המכשירים תקינים ומעודכנים.</p></div>';
+  const withPh=all.filter(d=>d.phone).length;
+  const phRows=all.slice().sort((a,b)=>(!!a.phone-!!b.phone)||a.id.localeCompare(b.id)).map(d=>`<tr><td>${mbadge(d.id)}</td><td>${esc(d.name)}</td><td class="ltr" style="display:table-cell">${d.phone?`<a href="${esc(telHref(d.phone))}">${esc(d.phone)}</a>`:'<span class="zero">לא הוזן</span>'}</td><td>${devChip(d.lvl,d.label)}</td></tr>`).join('');
+  const phonesHtml=`<details class="panel"><summary style="cursor:pointer;font-weight:700">מספרי טלפון של המכשירים: ${withPh} מתוך ${all.length} הוזנו</summary><p class="hint">אם מכשיר אבד, מחייגים אליו מכאן. להזנה: דף הניידת, "עריכת הניידת", ובכרטיס המכשיר שדה "מספר טלפון".</p><div class="tw"><table><thead><tr><th>ניידת</th><th>מכשיר</th><th>מספר טלפון</th><th>סטטוס</th></tr></thead><tbody>${phRows}</tbody></table></div></details>`;
   const cards=vs.map(({m,L})=>{
     const worst=Math.max(...L.map(d=>d.lvl));
     const np=L.filter(d=>d.k!=='t1').length,nt=L.filter(d=>d.k==='t1').length;
-    const dev=d=>`<div class="panel" style="gap:4px"><div class="ch"><h3>${esc(d.name)}</h3>${devChip(d.lvl,d.label)}</div><div class="fli"><span class="lbl">גרסה</span>${d.ver?`<b class="num">${esc(d.ver)}</b>`:'<span class="zero">לא הוזנה</span>'}</div><div class="fli"><span class="lbl">שרת</span>${d.srv?devChip(d.unusable?3:1,d.srv):devChip(0,'לא הוזן')}</div></div>`;
+    const dev=d=>`<div class="panel" style="gap:4px"><div class="ch"><h3>${esc(d.name)}</h3>${devChip(d.lvl,d.label)}</div><div class="fli"><span class="lbl">גרסה</span>${d.ver?`<b class="num">${esc(d.ver)}</b>`:'<span class="zero">לא הוזנה</span>'}</div><div class="fli"><span class="lbl">שרת</span>${d.srv?devChip(d.unusable?3:1,d.srv):devChip(0,'לא הוזן')}</div><div class="fli"><span class="lbl">טלפון</span>${phoneHtml(d.phone)}</div></div>`;
     return `<div class="panel full"><div class="ch"><span>${mbadge(m.id)}</span><span class="hint" style="margin:0">${np} IFA${nt?` · ${nt} טאבלט`:' · ללא טאבלט'}</span>${devChip(worst,['','תקין','דורש טיפול או עדכון','דורש טיפול'][worst]||'לא הוזן')}</div><div class="grid3">${L.map(dev).join('')}</div></div>`;
   }).join('');
   return `<section class="sec" data-wn="maint-dev"><h2>טלפונים / טאבלטים</h2>
    <p class="hint">המכשירים שבהחזקת כל ניידת: ה-IFA והטאבלטים, הגרסה והשרת של כל אחד. שרת מגנט: שמיש. שרת גיופרינג: כרגע אי אפשר להשתמש במכשיר. מכשיר שלא בגרסה האחרונה מסומן כדורש עדכון. העריכה בדף הניידת, בלחיצה על "עריכת סטטוסים".</p>
-   <section class="kpis">${kp}</section>${todoHtml}<div style="display:flex;flex-direction:column;gap:12px">${cards}</div></section>`;
+   <section class="kpis">${kp}</section>${todoHtml}${phonesHtml}<div style="display:flex;flex-direction:column;gap:12px">${cards}</div></section>`;
 }
 function devPanel(m){
   if(isEm(m))return '';
@@ -778,15 +784,16 @@ function devPanel(m){
        ${x.k==='t1'?`<label class="edl">שם הטאבלט<input class="ed" type="text" ${a('tab')} value="${esc(x.tab)}"></label>`:`<label class="edl">מספר IFA${sel(ifaOpts,x.ifa?String(x.ifa):'',a('ifa'))}</label>`}
        <label class="edl">סטטוס${sel(DEVST,x.st,a('st'))}</label>
        <label class="edl">גרסה<input class="ed" type="text" ${a('ver')} placeholder="לדוגמה 3.0.12" value="${esc(x.ver)}"></label>
-       <label class="edl">שרת${sel(DEVSRV,x.srv,a('srv'))}</label></div>`;
+       <label class="edl">שרת${sel(DEVSRV,x.srv,a('srv'))}</label>
+       <label class="edl">מספר טלפון של המכשיר<input class="ed" type="tel" dir="ltr" inputmode="tel" ${a('phone')} placeholder="050-0000000" value="${esc(x.phone)}"></label></div>`;
     }
-    return `<div class="panel" style="gap:4px"><div class="ch"><h3>${esc(x.name)}</h3>${devChip(x.lvl,x.label)}</div><div class="fli"><span class="lbl">גרסה</span>${x.ver?`<b class="num">${esc(x.ver)}</b>`:'<span class="zero">לא הוזנה</span>'}</div><div class="fli"><span class="lbl">שרת</span>${x.srv?devChip(x.unusable?3:1,x.srv):devChip(0,'לא הוזן')}</div></div>`;
+    return `<div class="panel" style="gap:4px"><div class="ch"><h3>${esc(x.name)}</h3>${devChip(x.lvl,x.label)}</div><div class="fli"><span class="lbl">גרסה</span>${x.ver?`<b class="num">${esc(x.ver)}</b>`:'<span class="zero">לא הוזנה</span>'}</div><div class="fli"><span class="lbl">שרת</span>${x.srv?devChip(x.unusable?3:1,x.srv):devChip(0,'לא הוזן')}</div><div class="fli"><span class="lbl">טלפון</span>${phoneHtml(x.phone)}</div></div>`;
   }).join('');
   return `<section class="sec" data-wn="veh-dev"><div class="sh"><h2>טלפונים / טאבלטים</h2></div><div class="grid3">${cards}</div></section>`;
 }
 document.addEventListener('change',e=>{
   const t=e.target.closest&&e.target.closest('[data-dv]');if(!t)return;
-  const [id,k,f]=t.dataset.dv.split('|');let v=t.value;if(f==='ifa')v=v===''?null:Number(v);
+  const [id,k,f]=t.dataset.dv.split('|');let v=t.value;if(f==='ifa')v=v===''?null:Number(v);else if(typeof v==='string')v=v.trim();
   saveM(id,x=>{x.dev=x.dev||{};x.dev[k]=Object.assign({},x.dev[k]||{},{[f]:v})});
 });
 function macroTable(ms){
@@ -1604,6 +1611,7 @@ function dCasesOf(loc){
     const s=x.stats;x.lvl=x.away?2:x.cst==='תקולה'?3:s.bad?2:s.set?1:0;out.push(x)}));
   return out;
 }
+const dPen=x=>`<button type="button" class="btn sm alt pen" data-dpen="${esc(x.id)}" title="עריכת המזוודה" aria-label="עריכת המזוודה">✎</button>`;
 function dAway(x){return x.away?`<p class="offnote" data-wn="dept-away"><b>המזוודה נמצאת כרגע אצל ${esc(x.holder)}</b>${x.locName?' · ממוקמת ב'+esc(x.locName):''}${x.note?' · '+esc(x.note):''}. היא לא משויכת אלינו כרגע ולא נספרת בסיכומי הקטגוריה.</p>`:''}
 function dEdHead(x,st,pair){const i=k=>`data-di="${esc(x.id)}|${k}"`;return `<div class="frow"><label class="edl" style="flex:2 1 120px">מספר / שם מזוודה<input class="ed" type="text" ${i('label')} value="${esc(x.label||'')}"></label><label class="edl" style="flex:2 1 120px">מספר סידורי<input class="ed" type="text" ${i('sn')} value="${esc(x.sn||'')}"></label><label class="edl">${pair?'ערכות':'עמדות'}<input class="ed" type="number" min="1" style="width:70px" ${i('slots')} data-dt="number" value="${st.slots}"></label><label class="edl">סטטוס מזוודה<select class="ed" ${i('cst')}>${DCST.map(([v,l])=>`<option value="${esc(v)}"${v===(x.cst||'')?' selected':''}>${esc(l)}</option>`).join('')}</select></label><label class="edl" style="flex:2 1 120px">נמצאת כרגע אצל (ריק = אצלנו)<input class="ed" type="text" ${i('holder')} value="${esc(x.holder||'')}"></label><label class="edl" style="flex:2 1 120px">הערה<input class="ed" type="text" ${i('note')} value="${esc(x.note||'')}"></label><button type="button" class="btn alt" data-ddel="${esc(x.id)}">מחק</button></div>`
    ;}
@@ -1619,9 +1627,9 @@ function dKitCase(x){
   const kits=Array.from({length:st.slots},(_,pi)=>{const p=pi+1,e=pos[p]||{},a=e.as||'',m=e.ms||'';
     const full=a==='תקין'&&m==='תקין',bad=[a,m].some(v=>v&&v!=='תקין');
     return `<div class="kit ${full?'full':bad?'warnk':''}" id="dk-${esc(x.id)}-${p}"><div class="k"><span>ערכה ${p}</span></div>${dKitPart(x,p,e,'as','asn','סאט לייזר')}${dKitPart(x,p,e,'ms','msn','מחסנית')}</div>`}).join('');
-  const top=EDIT?dEdHead(x,st,true):`<div class="sh" style="border:0;padding:0"><span class="lbl">מזוודה:</span><b style="font-size:15px">${esc(x.label||'מזוודה')}</b>${x.cst?dChip(x.cst==='תקולה'?3:1,x.cst):dChip(0,'סטטוס לא הוזן')}${x.sn?`<span class="chip soft ltr">${esc(x.sn)}</span>`:''}<span class="chip blue">ערכות תקינות <span class="ltr">${st.ok}/${st.slots}</span></span><span class="chip soft">סאט לייזר תקין <span class="ltr">${st.aOk}/${st.slots}</span></span><span class="chip soft">מחסנית תקינה <span class="ltr">${st.mOk}/${st.slots}</span></span>${st.set===0?dChip(0,'טרם הוזן תוכן'):''}${x.note?`<span class="hint" style="margin:0">${esc(x.note)}</span>`:''}</div>`;
+  const top=EDIT?dEdHead(x,st,true):`<div class="sh" style="border:0;padding:0"><span class="lbl">מזוודה:</span><b style="font-size:15px">${esc(x.label||'מזוודה')}</b>${dPen(x)}${x.cst?dChip(x.cst==='תקולה'?3:1,x.cst):dChip(0,'סטטוס לא הוזן')}${x.sn?`<span class="chip soft ltr">${esc(x.sn)}</span>`:''}<span class="chip blue">ערכות תקינות <span class="ltr">${st.ok}/${st.slots}</span></span><span class="chip soft">סאט לייזר תקין <span class="ltr">${st.aOk}/${st.slots}</span></span><span class="chip soft">מחסנית תקינה <span class="ltr">${st.mOk}/${st.slots}</span></span>${st.set===0?dChip(0,'טרם הוזן תוכן'):''}${x.note?`<span class="hint" style="margin:0">${esc(x.note)}</span>`:''}</div>`;
   const off=x.cst==='תקולה'?`<p class="offnote">המזוודה תקולה ולכן כל הערכות שבתוכה לא זמינות.</p>`:'';
-  return `<div class="dkcase" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${top}${x.away?dChip(2,'אצל '+x.holder):''}${dAway(x)}${off}<div class="kits">${kits}</div></div>`;
+  return `<div class="dkcase" id="dcase-${esc(x.id)}" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${top}${x.away?dChip(2,'אצל '+x.holder):''}${dAway(x)}${off}<div class="kits">${kits}</div></div>`;
 }
 function dFindHtml(c,q){
   const all=dCasesAll(),cnt={};
@@ -1645,11 +1653,11 @@ function dCaseCard(x){
   if(ed&&DSEL.startsWith(x.id+'|')){const p=Number(DSEL.split('|')[1]),e=pos[p]||{},a=f=>`data-dpos="${esc(x.id)}|${p}|${f}"`;
     editor=pair?`<div class="panel" style="gap:6px"><b>ערכה ${p}</b>${[['a','as','asn','סאט (אדפטור)'],['m','ms','msn','מחסנית']].map(([,sf,nf,lbl])=>`<div class="frow"><label class="edl">${lbl}: סטטוס${opt(e[sf],a(sf))}</label><label class="edl" style="flex:2 1 140px">מספר סידורי<input class="ed" type="text" ${a(nf)} value="${esc(e[nf]||'')}"></label></div>`).join('')}<button type="button" class="btn alt" data-dsqx="1">סגור</button></div>`
      :`<div class="frow"><label class="edl">עמדה ${p}${opt(e.s,a('s'))}</label><label class="edl" style="flex:2 1 140px">מספר סידורי<input class="ed" type="text" ${a('sn')} value="${esc(e.sn||'')}"></label><button type="button" class="btn alt" data-dsqx="1">סגור</button></div>`}
-  const head=ed?dEdHead(x,st,pair):`<div class="h"><div class="tl"><b>${esc(x.label||'מזוודה')}</b>${x.sn?` <span class="chip soft ltr">${esc(x.sn)}</span>`:''} ${x.cst?dChip(x.cst==='תקולה'?3:1,'מזוודה '+x.cst):''}</div>${x.note?`<span class="hint" style="margin:0">${esc(x.note)}</span>`:''}</div>`;
+  const head=ed?dEdHead(x,st,pair):`<div class="h"><div class="tl"><b>${esc(x.label||'מזוודה')}</b>${dPen(x)}${x.sn?` <span class="chip soft ltr">${esc(x.sn)}</span>`:''} ${x.cst?dChip(x.cst==='תקולה'?3:1,'מזוודה '+x.cst):''}</div>${x.note?`<span class="hint" style="margin:0">${esc(x.note)}</span>`:''}</div>`;
   const unit=pair?'ערכות':'עמדות';
   const meta=`<div class="meta"><span class="chip soft">${pair?'ערכות תקינות':'תקינים'} <span class="ltr">${st.ok}/${st.slots}</span></span>${pair?`<span class="chip soft">סאטים תקינים <span class="ltr">${st.aOk}/${st.slots}</span></span><span class="chip soft">מחסניות תקינות <span class="ltr">${st.mOk}/${st.slots}</span></span>`:''}${st.bad?`<span class="chip soft">לא תקינות ${st.bad}</span>`:''}${st.set===0?dChip(0,'טרם הוזן תוכן'):''}</div>`;
   const tbl=pair&&!ed?`<details style="margin-top:4px"><summary style="cursor:pointer;font-weight:700;font-size:13px">פירוט ערכות ומספרים סידוריים</summary><div class="tw"><table><thead><tr><th>ערכה</th><th>סאט (SN)</th><th>מחסנית (SN)</th></tr></thead><tbody>${Array.from({length:st.slots},(_,pi)=>{const p=pi+1,e=pos[p]||{},c=(s,n)=>`${s?dChip(s==='תקין'?1:s==='תקלה'||s==='בתיקון'?2:3,info(s).short):dChip(0,'לא הוזן')}${n?` <span class="ltr">${esc(n)}</span>`:''}`;return `<tr><td>${p}</td><td>${c(e.as,e.asn)}</td><td>${c(e.ms,e.msn)}</td></tr>`}).join('')}</tbody></table></div></details>`:'';
-  return `<div class="case ${x.cst==='תקולה'?'bad':''}">${head}${x.away?dChip(2,'אצל '+x.holder):''}${meta}${dAway(x)}<div class="sqs">${sq}</div>${editor}${tbl}</div>`;
+  return `<div class="case ${x.cst==='תקולה'?'bad':''}" id="dcase-${esc(x.id)}">${head}${x.away?dChip(2,'אצל '+x.holder):''}${meta}${dAway(x)}<div class="sqs">${sq}</div>${editor}${tbl}</div>`;
 }
 function dCatSection(c){
   const cases=dCasesOf(c.loc).filter(x=>x.cat===c.id);
@@ -2120,7 +2128,7 @@ document.addEventListener('click',e=>{
   const c=e.target.closest&&e.target.closest('[data-mc]');
   if(c&&MEDIT){const a=c.dataset.mc.split('|');editComp(a[0],a[1],a[3]?a[2]+':'+a[3]:a[2]);return}
   const s=e.target.closest&&e.target.closest('[data-ms]');
-  if(s&&MEDIT){const a=s.dataset.ms.split('|');editSuit(a[0],a[1],a[2])}
+  if(s){if(!MEDIT){EDIT=true;MEDIT=true;route(true)}const a=s.dataset.ms.split('|');editSuit(a[0],a[1],a[2])}
 });
 function editCh(id,w){
   const m=DATA.find(x=>x.id===id);if(!m||!m.mgCap)return;
@@ -2132,7 +2140,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 const FAULTY=new Set(['תקלה','תא תקול','מושבת','שבור']);
 const tsTip=(t,s)=>FAULTY.has(s)?(t?' · עודכן לפני '+since(t):' · מועד העדכון לא ידוע'):'';
 function suitWhy(su){return su&&su.st!=='תקין'?`<span class="chip soft">${su.off?'בעיית טעינה · משבית את הרכיבים':'תקלה פיזית · לא משבית'}${su.t?' · לפני '+since(su.t):''}</span>`:''}
-const suitEditBtn=(m,k,n)=>MEDIT?`<button type="button" class="btn sm alt" data-ms="${m.id}|${k}|${n}">עריכת מזוודה</button>`:'';
+const suitEditBtn=(m,k,n)=>`<button type="button" class="btn sm alt pen" data-ms="${m.id}|${k}|${n}" title="עריכת המזוודה" aria-label="עריכת המזוודה">✎${MEDIT?' עריכת מזוודה':''}</button>`;
 function bankPanel(m){
   const std=isEm(m)?m.cap:BANK_STD;
   const row=(n,have,s)=>`<span class="chip ${have===s?'green':'red'}">${n} <span class="ltr">${have}/${s}</span></span>`;
@@ -2461,6 +2469,7 @@ async function fileOpen(m){
   }catch(e){flash('פתיחת הקובץ נכשלה: '+((e&&e.message)||''),1)}
 }
 const fbtn=m=>m&&m.fid?(FREG[m.fid]=m,`<button type="button" class="btn sm alt" data-pfile="${esc(m.fid)}">פתח קובץ: ${esc(m.name||'קובץ')} (${fsize(m.size||0)})</button>`):'';
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dpen]');if(!b)return;EDIT=true;route(true);const el=document.getElementById('dcase-'+b.dataset.dpen);if(el)el.scrollIntoView({block:'center'})});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pfile]');if(!b)return;const m=fileMeta(b.dataset.pfile);if(m)fileOpen(m)});
 
 /* ---- טופס מודאלי ---- */
@@ -3040,8 +3049,8 @@ const WN=[
  {g:'דף הניידת',id:'veh-why',hash:'#veh',t:'למה הרכב דורש מעקב?',d:'כשרכב מסומן דורש מעקב או טיפול, הסיבה מופיעה בכתב ליד הסטטוס ובריחוף עליו. חוסר בציוד נלווה ברכב כבר לא הופך את הרכב לדורש מעקב.'},
  {g:'דף הניידת',id:'veh-faults',hash:'#veh',t:'כמה תקלות, לפי קטגוריה',d:'אפשר לפתוח כמה תקלות לרכב: ריקויל, מכה / נזק לרכב, פזומט ואחר. לכל תקלה תיאור וסטטוס, ובתצוגה הן מקובצות לפי קטגוריה.'},
  {g:'דף הניידת',id:'veh-service',hash:'#veh',t:'טיפול ועדכון נתונים',d:'בעריכה: ק״מ נוכחי, תאריך עדכון נתונים אחרון, טיפול אחרון וטיפול הבא. בתצוגה: חלונית "עוד X ימים" עד עדכון הנתונים הבא. כרטיס הרישוי מציג את הסטטוס ואת הטסט.'},
- {g:'דף הניידת',id:'veh-dev',hash:'#veh',t:'טלפונים וטאבלטים של הניידת',d:'כל מכשיר מוצג כ-IFA + מספר, עם סטטוס, גרסה ושרת (מגנט או גיופרינג). בעריכה מעדכנים גרסה ושרת, וכך יודעים את מי צריך לעדכן.'},
- {g:'אחזקה',id:'maint-dev',hash:'maint',t:'טלפונים וטאבלטים לכל הניידות',d:'בתחתית דף האחזקה: לכל ניידת כמה IFA וטאבלטים, הגרסה והשרת, ומי דורש עדכון. גם בטבלת הסיכום יש עמודה חדשה. הסדר בדף השתנה: דירוג ותעדוף, טבלת סיכום, מדי מוכנות ומה חסר.'},
+ {g:'דף הניידת',id:'veh-dev',hash:'#veh',t:'טלפונים וטאבלטים של הניידת',d:'כל מכשיר מוצג כ-IFA + מספר, עם סטטוס, גרסה, שרת (מגנט או גיופרינג) ומספר הטלפון שלו. אם מכשיר אבד, לוחצים על המספר ומחייגים. בעריכה מעדכנים גם גרסה ושרת, וכך יודעים את מי צריך לעדכן.'},
+ {g:'אחזקה',id:'maint-dev',hash:'maint',t:'טלפונים וטאבלטים לכל הניידות',d:'בתחתית דף האחזקה: לכל ניידת כמה IFA וטאבלטים, הגרסה והשרת, ומי דורש עדכון, וטבלת מספרי הטלפון של כל המכשירים. גם בטבלת הסיכום יש עמודה חדשה. הסדר בדף השתנה: דירוג ותעדוף, טבלת סיכום, מדי מוכנות ומה חסר.'},
  {g:'אחזקה',id:'loss',hash:'maint',t:'קובץ דוח אובדן לכל רכיב חסר',d:'כשמסמנים רכיב כחסר, אפשר לצרף את קובץ דוח האובדן (תמונה או PDF) ישירות מהמכשיר. כאן רואים מי עם קובץ ומי בלי. לצירוף: "עריכת הניידת", לחיצה על הרכיב.'},
  {g:'ציוד מחלקתי',id:'dept-kits',hash:'dept-wh1',t:'ערכות במחסנים כמו בניידת',d:'מאג, נגב 7 וחיישני ראש במחסנים מוצגים כמו בניידת: ערכה = סאט לייזר + מחסנית, לכל אחד סטטוס ומספר סידורי, וחיפוש לפי SN00. בעריכה משנים ישירות בתוך הכרטיס.'},
  {g:'ציוד מחלקתי',id:'dept-away',hash:'dept-wh1',t:'מזוודה אצל גורם אחר',d:'מזוודה שנלקחה לטיפול מסומנת "אצל" שם האדם, עם המיקום שלה. היא לא נספרת בסיכומי המחסן, כדי שכולם ידעו איפה היא. כשהיא חוזרת, מוחקים את השם בעריכה.'},
@@ -3081,24 +3090,16 @@ function wnSync(){
 function wnOpenList(first){
   wnHide();WNWELCOME=true;
   const groups=[...new Set(WN.map(x=>x.g))];
-  const body=groups.map(g=>`<div class="wng">${esc(g)}</div>`+WN.filter(x=>x.g===g).map(x=>`<div class="wni"><div><b>${esc(x.t)}</b><span>${esc(x.d)}</span></div>${x.hash!==undefined?`<button type="button" class="btn sm alt wnshow" data-wn-go="${x.id}">הצג לי</button>`:''}</div>`).join('')).join('');
+  const body=groups.map(g=>`<div class="wng">${esc(g)}</div>`+WN.filter(x=>x.g===g).map(x=>`<div class="wni"><div><b>${esc(x.t)}</b><span>${esc(x.d)}</span></div></div>`).join('')).join('');
   const el=document.createElement('div');el.className='wnm';el.id='wnm';
-  el.innerHTML=`<div class="wnb" role="dialog" aria-modal="true" aria-label="מה חדש בגרסה ${WN_VER}"><h3>${first?'ברוכים הבאים לגרסה '+WN_VER:'מה חדש בגרסה '+WN_VER}</h3><p class="hint" style="margin:0">${first?'הדשבורד התעדכן. אלה השינויים העיקריים. כשתגיעו לכל אחד מהם בדף, תופיע חלונית קצרה שמסבירה מה השתנה ואיך זה עובד.':'כל מה שהתחדש. "הצג לי" מוביל לאותו מקום ומציג שוב את ההסבר.'}</p>${body}<div class="fma" style="margin-top:6px"><button type="button" class="btn" data-wn-close="1">${first?'מתחילים':'סגור'}</button><button type="button" class="btn alt" data-wn-skip="1">דלג על ההסברים בדפים</button><button type="button" class="btn alt" data-wn-reset="1">הצג את ההסברים בדפים מחדש</button></div></div>`;
+  el.innerHTML=`<div class="wnb" role="dialog" aria-modal="true" aria-label="מה חדש בגרסה ${WN_VER}"><h3>${first?'ברוכים הבאים לגרסה '+WN_VER:'מה חדש בגרסה '+WN_VER}</h3><p class="hint" style="margin:0">${first?'הדשבורד התעדכן. אלה השינויים העיקריים. כשתגיעו לכל אחד מהם בדף, תופיע חלונית קצרה שמסבירה מה השתנה ואיך זה עובד.':'כל מה שהתחדש בגרסה הזו ואיך זה עובד. ההסברים בדפים מופיעים מחדש עם "הצג את ההסברים בדפים מחדש".'}</p>${body}<div class="fma" style="margin-top:6px"><button type="button" class="btn" data-wn-close="1">${first?'מתחילים':'סגור'}</button><button type="button" class="btn alt" data-wn-skip="1">דלג על ההסברים בדפים</button><button type="button" class="btn alt" data-wn-reset="1">הצג את ההסברים בדפים מחדש</button></div></div>`;
   document.body.appendChild(el);const b=el.querySelector('[data-wn-close]');if(b)b.focus();
 }
 function wnCloseList(){const e=document.getElementById('wnm');if(e)e.remove();WNWELCOME=false;WNSEEN._welcome=1;wnSave();wnSync()}
-function wnGo(id){
-  const it=WN.find(x=>x.id===id);if(!it)return;delete WNSEEN[id];wnSave();
-  const e=document.getElementById('wnm');if(e)e.remove();WNWELCOME=false;
-  let h=it.hash;if(h==='#veh'){const v=allIds().filter(x=>!EMERGENCY.includes(x))[0];h='v'+(v||'01')}
-  if(location.hash.replace('#','')===h){route(true)}else location.hash=h;
-  setTimeout(wnSync,400);
-}
 document.addEventListener('click',e=>{
-  const t=e.target.closest&&e.target.closest('[data-wn-ok],[data-wn-open],[data-wn-go],[data-wn-close],[data-wn-skip],[data-wn-reset]');if(!t)return;
+  const t=e.target.closest&&e.target.closest('[data-wn-ok],[data-wn-open],[data-wn-close],[data-wn-skip],[data-wn-reset]');if(!t)return;
   if(t.dataset.wnOk){WNSEEN[t.dataset.wnOk]=1;wnSave();wnHide();setTimeout(wnSync,500);return}
   if(t.dataset.wnOpen){wnOpenList(false);return}
-  if(t.dataset.wnGo){wnGo(t.dataset.wnGo);return}
   if(t.dataset.wnClose){wnCloseList();return}
   if(t.dataset.wnSkip){WN.forEach(x=>{WNSEEN[x.id]=1});wnSave();wnCloseList();return}
   if(t.dataset.wnReset){WN.forEach(x=>{delete WNSEEN[x.id]});wnSave();wnCloseList();return}
