@@ -958,7 +958,7 @@ function renderMicro(m,o){o=o||{};
   const ks=kpis([m]);
   return `${o.noHead?'':'<div><a class="back" href="#maint">← כל הניידות באחזקה (תצוגת מקרו)</a></div>'}
   ${o.noHead?'':`<div class="ch" style="justify-content:flex-start;gap:12px">${mbadge(m.id,{big:true,link:false})}${isEm(m)?'<span class="tag" style="font-size:14px">מחסן</span>':''}${pill(m)}</div>`}
-  ${medBar(m)}
+  ${o.noBar?'':medBar(m)}
   <section class="kpis">${ks}</section>
   ${needPanel(m)}${bankPanel(m)}${lossPanel([m])}${faultTimes(m)}${fmtPanel(m)}
   ${devPanel(m)}
@@ -1288,8 +1288,8 @@ function fleetVehicle(v){
    pn('רישוי ועדכון נתונים',`<div class="meta">${lvChip(v.testLvl,testTxt)}</div>${EDIT?`<div class="edgrid">${inpE(v.id,'test','date',isoD(v.test),'תאריך טסט')}</div>`:`<p class="hint" style="margin:0">טסט עד <b>${fd(v.test)}</b>${v.testDays==null?'':' ('+v.testDays+' ימים)'}.</p>`}`),
    pn('תקלות',faultPanel(v)),
    pn('התקנות',v.instNA?'<p class="hint" style="margin:0">עיגון, מיגון וריצוף לא רלוונטיים לרכב מסוג '+esc(v.type)+'.</p>':EDIT?`<div class="bubs">${v.inst.map(x=>instBubble(v.id,x)).join('')}</div><p class="hint" style="margin:0">לחיצה על בועה פותחת בחירה: יש, חסר או בטיפול.</p>`:`<div class="bubs">${v.inst.map(x=>`<span class="bubw"><span class="bub ${x.s==='לא רלוונטי'?'caseoff':BUB_CLS(x.s)}" title="${esc(BUB_TXT(x.s))}" aria-label="${esc(x.n)}: ${esc(x.s==='לא רלוונטי'?x.s:BUB_TXT(x.s))}"><i></i>${esc(x.n)}${x.s?'':'<span class="dash">—</span>'}</span></span>`).join('')}</div>`),
-   pn('ציוד נילווה',EDIT?`<div class="eqg">${v.eq.map(x=>`<div class="eqi"><span>${esc(x.item)}</span>${selE(v.id,'eq',x.item,x.val,FEQ_OPTS)}</div>`).join('')}</div>`:`<div class="eqg">${v.eq.map(x=>`<div class="eqi"><span>${esc(x.item)}</span>${eqChip(x.val)}</div>`).join('')}</div>${v.eqChecked===0?'<p class="hint" style="margin:0">הציוד טרם נבדק. לחץ "עריכה" כדי לסמן.</p>':''}`,'full')];
-  return `<section class="sec"><div class="sh"><h2>רכב</h2><span class="chip blue">${esc(v.name)}</span>${EDIT?`<label class="edl" style="flex-direction:row;align-items:center">סטטוס תפעולי ${selE(v.id,'status',null,v.status,STATUS_OPTS)}</label>`:lvChip(v.down?3:1,v.status)}${fpillK(v.alert)}${v.edited?'<span class="chip soft">נערך ידנית</span>':''}<span style="margin-inline-start:auto;display:flex;gap:8px"><button type="button" class="btn ${EDIT?'':'alt'}" data-act="edit">${EDIT?'סיום עריכה':'עריכה'}</button>${EDIT&&v.edited?`<button type="button" class="btn alt" data-act="reset" data-id="${v.id}">איפוס עריכות</button>`:''}</span></div>${EDIT?dbBanner():''}
+   pn('ציוד נילווה',EDIT?`<div class="eqg">${v.eq.map(x=>`<div class="eqi"><span>${esc(x.item)}</span>${selE(v.id,'eq',x.item,x.val,FEQ_OPTS)}</div>`).join('')}</div>`:`<div class="eqg">${v.eq.map(x=>`<div class="eqi"><span>${esc(x.item)}</span>${eqChip(x.val)}</div>`).join('')}</div>${v.eqChecked===0?'<p class="hint" style="margin:0">הציוד טרם נבדק. לחץ "עריכת הניידת" כדי לסמן.</p>':''}`,'full')];
+  return `<section class="sec"><div class="sh"><h2>רכב</h2><span class="chip blue">${esc(v.name)}</span>${EDIT?`<label class="edl" style="flex-direction:row;align-items:center">סטטוס תפעולי ${selE(v.id,'status',null,v.status,STATUS_OPTS)}</label>`:lvChip(v.down?3:1,v.status)}${fpillK(v.alert)}${v.edited?'<span class="chip soft">נערך ידנית</span>':''}<span style="margin-inline-start:auto;display:flex;gap:8px">${EDIT&&v.edited?`<button type="button" class="btn alt" data-act="reset" data-id="${v.id}">איפוס עריכות</button>`:''}</span></div>
    ${vehClock(v)}
    <p class="hint" style="margin:0"><b>מה דורש תשומת לב:</b> ${esc(v.why)}</p>
    <div class="kpis">${kp}</div><div class="cases-grid wide">${panels.join('')}</div></section>`;
@@ -1788,8 +1788,9 @@ function renderVehicle(id){
   const pills=(sf&&v?`<span class="lbl">רכב</span>${fpillK(v.alert,v.lvl>1?v.why:'')}${v.lvl>1?`<span class="hint" style="margin:0">סיבה: ${esc(v.why)}</span>`:''}`:'')+(sm&&m?`<span class="lbl">אחזקה</span>${pill(m)}`:'');
   let h=`<div><a class="back" href="#home">← חזרה לדף הבית</a></div>
    <div class="ch" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${mbadge(id,{big:true,link:false})}${v?`<span class="tag" style="font-size:14px">${esc(v.type)}</span>`:''}${m&&isEm(m)?'<span class="tag" style="font-size:14px">מחסן</span>':''}${pills}</div>`;
+  {const on=EDIT||MEDIT;h+=`<div class="sh" style="gap:10px"><button type="button" class="btn ${on?'':'alt'}" data-act="vedit">${on?'סיום עריכה':'עריכת הניידת'}</button>${on?'<span class="hint" style="margin:0">מצב עריכה לכל הניידת: לחיצה על רכיב, ערכה, מזוודה, תקלה, התקנה, פריט ציוד או מכשיר פותחת עריכה, וכל השינויים נשמרים לכולם.</span>':''}</div>${on?dbBanner():''}`}
   if(sf)h+=v?fleetVehicle(v):`<section class="sec"><div class="sh"><h2>רכב</h2></div><p class="hint">אין נתוני רכב לניידת ${esc(id)} בקובץ הרכבים.</p></section>`;
-  if(sm)h+=m?`<div class="sh domh"><h2>אחזקה (מגנט)</h2></div>`+renderMicro(m,{noHead:true}):`<section class="sec"><div class="sh"><h2>אחזקה (מגנט)</h2></div><p class="hint">אין נתוני אחזקה לניידת ${esc(id)} בקובץ המגנט.</p></section>`;
+  if(sm)h+=m?`<div class="sh domh"><h2>אחזקה (מגנט)</h2></div>`+renderMicro(m,{noHead:true,noBar:true}):`<section class="sec"><div class="sh"><h2>אחזקה (מגנט)</h2></div><p class="hint">אין נתוני אחזקה לניידת ${esc(id)} בקובץ המגנט.</p></section>`;
   return h;
 }
 
@@ -1868,7 +1869,7 @@ document.addEventListener('click',e=>{
   const fd2=e.target.closest&&e.target.closest('[data-fdel]');
   if(fd2){const [vid,fid]=fd2.dataset.fdel.split('|');faultSave(vid,l=>{const i=l.findIndex(f=>f.id===fid);if(i>=0)l.splice(i,1)});return}
   const act=e.target.closest&&e.target.closest('[data-act]');
-  if(act){if(act.dataset.act==='edit'){EDIT=!EDIT;route(true);return}if(act.dataset.act==='reset'){resetEdits(act.dataset.id);return}}
+  if(act){if(act.dataset.act==='vedit'){const on=!(EDIT||MEDIT);EDIT=on;MEDIT=on;route(true);return}if(act.dataset.act==='edit'){EDIT=!EDIT;route(true);return}if(act.dataset.act==='reset'){resetEdits(act.dataset.id);return}}
   const b=e.target.closest&&e.target.closest('[data-sort]');if(b){SORT=b.dataset.sort;route(true);return}
   const fb=e.target.closest&&e.target.closest('[data-fsort]');if(fb){FSORT=fb.dataset.fsort;route(true);return}
 });
